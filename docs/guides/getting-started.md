@@ -1,0 +1,132 @@
+<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Getting started
+
+Install the controller in a cluster that runs banlieue, apply the Apache Ignite example, and
+read what it reports.
+
+!!! warning "Early software"
+
+    The whole path (a VM built, probed and reported `Ready`) is implemented (roadmap 03), and its
+    first end-to-end run on a lab hypervisor is under way. A replacement is still a plain
+    delete-then-create with downtime, the data on the VM's disk does not survive it, and the
+    CEL admission policy is not installed yet: the controller is the only place values are
+    validated today. ingot never reports `Ready` before the application's port answers.
+
+## What you need
+
+- A Kubernetes cluster with [banlieue](https://github.com/firestoned/banlieue) installed and at
+  least one hypervisor Provider registered: a lab cluster with banlieue is enough. ingot builds
+  against `banlieue-api` v0.6.1 (`Cargo.toml`).
+- The namespace and name of banlieue's controller ServiceAccount, if they are not
+  `banlieue-system/banlieue-controller`. banlieue's admission policy refuses a `VirtualMachine`
+  whose user-data Secret its controller cannot read, so ingot grants that ServiceAccount `get`
+  on each instance's user-data Secret, and needs to know who it is.
+- A banlieue `VMClass` and a cloud-init capable `VMImage` (Debian 13 for the Ignite example).
+  The example template's `machine.className` (`ignite-small`) and `machine.imageName`
+  (`debian-13-cloud`) are placeholders: set them to your cluster's names (step 2).
+- A VM network the controller's pod can reach: the readiness probe is a TCP connection from the
+  controller to the VM's address.
+- Outbound access from the VMs to the package mirror and the artifact host the template pins,
+  until per-template images exist ([ADR-0009](../adr/0009-interim-first-boot-install.md)).
+- `kubectl` with kustomize (built in), and a checkout of this repository.
+
+## 1. Install the controller
+
+The CRDs are generated from the Rust types and committed under `deploy/base/crds/`. Regenerate
+them only if you changed the types:
+
+```bash
+make crds
+```
+
+Apply the base: the `ingot-system` namespace (Pod Security `restricted`), the CRDs, the
+ServiceAccount, its RBAC and the controller Deployment. No Helm
+([ADR-0007](../adr/0007-raw-manifests-kustomize-permissive-licenses.md)).
+
+```bash
+kubectl apply -k deploy/base
+kubectl wait --for=condition=Established crd/apptemplates.ingot.io crd/appinstances.ingot.io
+kubectl -n ingot-system rollout status deploy/ingot-controller
+```
+
+The base references `ghcr.io/firestoned/ingot:dev`. For anything but a test, use a release
+manifest, which pins the image by digest, or an overlay of your own that sets the image.
+
+If banlieue's controller runs under another ServiceAccount, set it on the Deployment in your
+overlay, as `namespace/name`, through the environment variable `INGOT_BANLIEUE_CONTROLLER_SA`
+(or the flag `--banlieue-controller-sa`).
+
+## 2. Install the template
+
+An `AppTemplate` is cluster-scoped and platform-authored. Applying it is a platform action:
+
+```bash
+kubectl apply -f examples/apache-ignite/apptemplate.yaml
+kubectl patch apptemplate apache-ignite --type merge \
+  -p '{"spec":{"machine":{"className":"<your VMClass>","imageName":"<your VMImage>"}}}'
+kubectl get apptemplates
+```
+
+A kustomize overlay with the same patch is the reviewable form of this for a real cluster.
+
+## 3. Request an instance
+
+An `AppInstance` lives in the customer's namespace and names the template and its exact version.
+The example, `orders-cache`, sets `metadata.namespace: default`; edit it to put it elsewhere.
+
+```bash
+kubectl apply -f examples/apache-ignite/appinstance.yaml
+kubectl -n default get appinstances
+```
+
+The columns show the template, its version, the address once there is one, and the `Ready`
+condition's status and reason.
+
+## 4. Read the status
+
+```bash
+kubectl -n default get appinstance orders-cache -o yaml
+kubectl -n default get events --field-selector involvedObject.name=orders-cache
+```
+
+Follow the `Ready` reason through `Provisioning`, `WaitingForAddress` and `ProbeFailing` to
+`Serving`. First boot installs the application, so expect minutes rather than seconds. Any
+other reason says what stopped it ([the reasons](../design/index.md#status-and-conditions)):
+`ValuesInvalid` names the parameter and the rule it broke; `TemplateNotFound` and
+`TemplateVersionMismatch` mean the reference does not match an installed template.
+
+The controller has created, all owned by the instance and all named after it: the Secret
+`orders-cache-userdata` (the rendered cloud-config, key `userdata`), the Role and RoleBinding
+`orders-cache-userdata-reader` that let banlieue's controller read that Secret, and the banlieue
+`VirtualMachine` `orders-cache`, annotated `ingot.io/rendered-digest` with the SHA-256 that
+`status.renderedDigest` also carries. A platform operator can inspect the VM with banlieue's own
+tools. Each change of reason is also an Event on the instance.
+
+## 5. Connect
+
+When `Ready` is `True`, `status.connectionSecret` names a Secret in the same namespace with what a
+client needs. Print every key in it:
+
+```bash
+secret=$(kubectl -n default get appinstance orders-cache -o jsonpath='{.status.connectionSecret}')
+kubectl -n default get secret "$secret" \
+  -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}'
+```
+
+The keys are `host`, `port` (the first service port) and one per named port; for Ignite,
+`thin-client`. Point a thin client at `host` and `port`. The thin client connector does not
+authenticate yet, so anything that can reach the VM's address can use it (see the
+[threat model](../security/threat-model.md)).
+
+## 6. Change, upgrade, delete
+
+- **Change a value:** edit `spec.values`. The rendered digest changes and the VM is replaced, not
+  edited ([ADR-0005](../adr/0005-cattle-vms-rebuilt-at-least-weekly.md)): today the old VM is
+  deleted before the new one is created, so expect downtime and an empty node (rolling
+  replacement and retained disks are roadmap 04).
+- **Upgrade:** install the new template version, then change `spec.templateRef.version`. Same
+  operation.
+- **Delete:** delete the `AppInstance`; its Secrets, Role, RoleBinding and `VirtualMachine` are
+  owned by it and garbage-collected with it. There is no finalizer.

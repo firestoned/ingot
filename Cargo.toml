@@ -1,0 +1,107 @@
+[workspace]
+resolver = "3"
+exclude = ["fuzz"]
+members = [
+  "crates/ingot-api",
+  "crates/ingot-schema",
+  "crates/ingot-render",
+  "crates/ingot-banlieue",
+  "crates/ingot-controller",
+  "crates/ingot-cli",
+  "crates/ingot-testkit",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/firestoned/ingot"
+homepage = "https://github.com/firestoned/ingot"
+authors = ["Erick Bourgeois"]
+publish = false
+
+[workspace.dependencies]
+# in-repo crates
+ingot-api        = { path = "crates/ingot-api" }
+ingot-schema     = { path = "crates/ingot-schema" }
+ingot-render     = { path = "crates/ingot-render" }
+ingot-banlieue   = { path = "crates/ingot-banlieue" }
+ingot-controller = { path = "crates/ingot-controller" }
+ingot-testkit    = { path = "crates/ingot-testkit" }
+
+# errors, logging, cli. thiserror inside the libraries, anyhow only in the binaries.
+thiserror          = "2"
+anyhow             = "1"
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+clap               = { version = "4", features = ["derive", "env"] }
+
+# async
+tokio   = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+futures = "0.3"
+
+# serde + formats. serde_yaml is archived; serde-saphyr is safe Rust and maintained, and is
+# what the CRD generator uses. Whether the renderer's cloud-config output uses it too is
+# decided in roadmap 02 (A2) with an ADR; quick-xml for XML arrives with that decision.
+serde       = { version = "1", features = ["derive"] }
+serde_json  = "1"
+serde-saphyr = "2.2"
+
+# TLS: rustls on aws-lc-rs only; kube is built without a provider of its own choosing and
+# cargo deny bans `ring` and `openssl-sys`.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "logging", "prefer-post-quantum", "std"] }
+
+# kubernetes. The kube major follows banlieue-api once ingot-banlieue depends on it
+# (roadmap 03, A3): two kube majors in one graph leave banlieue's CRD types without
+# kube::Resource for ours. The 5.2 floor keeps kube-client 5.0.0 (RUSTSEC-2026-0600) out.
+kube        = { version = "5.2", default-features = false, features = ["client", "config", "derive", "runtime", "rustls-tls"] }
+k8s-openapi = { version = "0.29", features = ["latest", "schemars"] }
+# The CRD schemas are derived from the Rust types (ingot-api).
+schemars    = "1"
+jiff        = { version = "0.2", default-features = false, features = ["std", "serde"] }
+
+# The validator's patterns: RE2 syntax, linear time, no backtracking (a template's pattern
+# runs against hostile input).
+regex = "1"
+# The Ignite settings file is built as typed XML (ADR-0004).
+quick-xml = { version = "0.42", features = ["serialize"] }
+sha2 = "0.10"
+hex = "0.4"
+
+# banlieue's CRD types (ADR-0002), pinned to the release core runs. banlieue-api is built on
+# kube's derive feature only; kube's major here follows it. cargo deny allows this git source.
+banlieue-api = { git = "https://github.com/firestoned/banlieue", tag = "v0.6.1", package = "banlieue-api", default-features = false }
+
+# test-only
+proptest = "1"
+insta    = { version = "1", features = ["yaml"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+
+# Line tables only: backtraces keep file and line, a debugger loses variable inspection.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# The release profile with parallel codegen, for a kind loop on a build host
+# (`make dist DIST_PROFILE=dist-fast`). Never what a release ships.
+[profile.dist-fast]
+inherits = "release"
+codegen-units = 16

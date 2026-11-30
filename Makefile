@@ -1,0 +1,352 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# All CI logic lives here (.claude/rules/github-workflows.md): workflows install tools
+# and call these targets, and every target runs identically locally.
+
+.PHONY: all help fmt fmt-check lint test deny audit check ci-preempt sbom crds cloud-init-schema fuzz build dist dist-darwin \
+        dist-chmod image manifests release-assets release-assets-test set-version set-version-test \
+        kind-install kind-create kind-delete kind-down kind-image kind-banlieue-crds kind-deploy kind-up kind-e2e kind-e2e-reconcile \
+        kind-e2e-ci kind-e2e-logs calm-validate calm-diagrams docs docs-serve docs-clean clean
+
+# kind: a throwaway cluster for the live tier (docs/guides/testing.md).
+KIND_VERSION       ?= 0.33.0
+# Digest-pinned node image.
+KIND_NODE_IMAGE    ?= kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+KIND_CLUSTER_NAME  ?= ingot
+KIND_BIN_DIR       ?= /usr/local/bin
+KIND_DIR           := .kind
+KIND_KUBECONFIG    := $(KIND_DIR)/kubeconfig
+KIND_KUBECTL       := kubectl --kubeconfig $(KIND_KUBECONFIG)
+# What kind-e2e-ci runs.
+KIND_E2E_SUITES    ?= kind-e2e
+# Empty (the default): kind-image builds dist/ first. Set (KIND_PREBUILT=1, what CI passes
+# after downloading the build job's dist/): dist/ is taken as it is.
+KIND_PREBUILT      ?=
+KIND_IMAGE         := ghcr.io/firestoned/ingot:kind
+# Images: `docker` or `podman` (kind follows KIND_EXPERIMENTAL_PROVIDER).
+CONTAINER_CLI      ?= docker
+MUSL_TARGET        := x86_64-unknown-linux-musl
+# The cargo profile `dist` builds with. `release` is what ships; `dist-fast` (Cargo.toml)
+# is the same with parallel codegen, for a kind loop on a build host.
+DIST_PROFILE       ?= release
+# The shipped binaries: the controller (the image's) and the author's CLI.
+DIST_BINS          := ingot-controller ingot
+# `make build` on a host that cannot build the Linux binaries itself (a Mac) syncs the tree
+# to BUILD_HOST (an ssh destination, e.g. user@build.home.example), runs `make dist` there
+# and copies dist/ back. Empty: only what this host can build natively. Set it in your
+# environment, never here.
+BUILD_HOST         ?=
+BUILD_HOST_DIR     ?= builds/ingot
+# Prepended to PATH on BUILD_HOST, for a rustup install a non-login shell does not see.
+BUILD_HOST_PATH    ?= $$HOME/.cargo/bin
+
+# cargo-cyclonedx, what `make sbom` installs when the host has none.
+CARGO_CYCLONEDX_VERSION ?= 0.5.9
+
+# Release assets.
+RELEASE_DIR           ?= release
+RELEASE_IMAGE         := ghcr.io/firestoned/ingot
+VERSION_FILE          ?= Cargo.toml
+
+# CALM (FINOS Common Architecture Language Model)
+CALM_CLI_VERSION  ?= 1.37.0
+CALM_ARCH          := docs/architecture/calm/architecture.json
+CALM_TEMPLATES     := docs/architecture/calm/templates/mermaid
+CALM_DIAGRAMS_OUT  := docs/architecture/diagrams
+
+all: check
+
+help: ## Show this help
+	@echo 'Usage: make [target] [VAR=value ...]'
+	@echo ''
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_.-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ----- Quality gate ----------------------------------------------------------
+
+fmt: ## Format the workspace
+	cargo fmt --all
+
+fmt-check: ## Check formatting without writing
+	cargo fmt --all -- --check
+
+lint: ## Clippy, warnings are errors (pedantic is on via workspace lints)
+	cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+test: ## Run the whole test suite (unit, property and golden tests; the CRD freshness check)
+	cargo test --workspace --all-features
+
+deny: ## License / advisory / source / ban checks
+	cargo deny check
+
+audit: ## cargo-audit advisory scan (CI uses the security-scan composite action)
+	@command -v cargo-audit >/dev/null 2>&1 || cargo install cargo-audit --locked
+	cargo audit
+
+check: fmt lint test deny ## The pre-commit gate: fmt + clippy + test + deny
+
+ci-preempt: ## Cancel the CI runs CI_PREEMPT_EVENT supersedes (push: the merged PR's runs; release: main's runs); needs gh and GH_REPO
+	./scripts/ci-preempt.sh $(CI_PREEMPT_EVENT)
+
+# ----- Generated files ---------------------------------------------------------
+
+crds: ## Render the CRDs from their Rust types into deploy/base/crds/ (never hand-edited; a unit test fails on a stale file)
+	cargo run -q -p ingot-api --bin crdgen -- --out-dir deploy/base/crds
+
+manifests: ## Render deploy/base and the kind overlay with kustomize, as a check that both still build
+	@command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl not found"; exit 1; }
+	kubectl kustomize deploy/base >/dev/null
+	kubectl kustomize dev/kind/overlay >/dev/null
+	@echo "✓ manifests render"
+
+# ----- Security core: rendered output and fuzzing ------------------------------
+
+# Every example template, rendered by the CLI exactly as the controller renders it, then
+# checked by cloud-init's own schema validator in a Debian container (the release the
+# templates boot). A template directory holds apptemplate.yaml and appinstance.yaml.
+CLOUD_INIT_IMAGE ?= docker.io/library/debian:13
+EXAMPLES         := $(wildcard examples/*/apptemplate.yaml)
+
+cloud-init-schema: ## Render every example template and validate its user-data with `cloud-init schema`
+	@mkdir -p target/cloud-init
+	@for t in $(EXAMPLES); do \
+	  d=$$(dirname $$t); n=$$(basename $$d); \
+	  cargo run -q -p ingot-cli -- template render $$t --values $$d/appinstance.yaml --dry-run > target/cloud-init/$$n.yaml || exit 1; \
+	done
+	$(CONTAINER_CLI) run --rm -v $(CURDIR)/target/cloud-init:/ud:ro$(if $(filter podman,$(CONTAINER_CLI)),$(comma)Z) $(CLOUD_INIT_IMAGE) sh -c \
+	  'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cloud-init >/dev/null && for f in /ud/*.yaml; do echo "$$f"; cloud-init schema -c "$$f" --annotate || exit 1; done'
+
+comma := ,
+FUZZ_SECONDS ?= 60
+FUZZ_TARGETS ?= validate
+
+fuzz: ## Run each cargo-fuzz target for FUZZ_SECONDS (needs a nightly toolchain and cargo-fuzz)
+	@command -v cargo-fuzz >/dev/null 2>&1 || { echo "Error: cargo-fuzz not found: cargo install cargo-fuzz --locked"; exit 1; }
+	@for t in $(FUZZ_TARGETS); do \
+	  (cd fuzz && cargo +nightly fuzz run $$t -- -max_total_time=$(FUZZ_SECONDS)) || exit 1; \
+	done
+
+# ----- Supply chain ----------------------------------------------------------
+
+sbom: ## Generate CycloneDX SBOM(s) for the workspace (*.cdx.json per crate)
+	@command -v cargo-cyclonedx >/dev/null 2>&1 || cargo install cargo-cyclonedx --locked --version $(CARGO_CYCLONEDX_VERSION)
+	cargo cyclonedx --format json
+	@echo "✓ CycloneDX SBOM(s) generated"
+
+# ----- Artifacts ---------------------------------------------------------------
+
+build: ## Build what this host can: Linux x86_64 runs dist; a Mac runs dist-darwin, then dist on BUILD_HOST when set
+	@case "$$(uname -s)-$$(uname -m)" in \
+	  Linux-x86_64) $(MAKE) --no-print-directory dist ;; \
+	  Darwin-arm64) \
+	    $(MAKE) --no-print-directory dist-darwin || exit 1; \
+	    if [ -z "$(BUILD_HOST)" ]; then \
+	      echo "built dist/ingot-darwin-arm64; the Linux binaries need a Linux x86_64 host: make build BUILD_HOST=user@host"; \
+	      exit 0; \
+	    fi; \
+	    echo "==> syncing to $(BUILD_HOST):$(BUILD_HOST_DIR)"; \
+	    rsync -az --delete --exclude /target --exclude /dist --exclude /release --exclude /site \
+	      --exclude /.venv --exclude /.kind --exclude /fuzz/target ./ "$(BUILD_HOST):$(BUILD_HOST_DIR)/" || exit 1; \
+	    ssh "$(BUILD_HOST)" 'cd $(BUILD_HOST_DIR) && PATH="$(BUILD_HOST_PATH):$$PATH" make --no-print-directory dist DIST_PROFILE=$(DIST_PROFILE)' || exit 1; \
+	    mkdir -p dist && \
+	    rsync -az $(addprefix "$(BUILD_HOST):$(BUILD_HOST_DIR)/dist/,$(addsuffix ",$(DIST_BINS))) dist/ || exit 1; \
+	    echo "✓ dist/: $(DIST_BINS) (built on $(BUILD_HOST)) and ingot-darwin-arm64" ;; \
+	  *) echo "make build knows Linux-x86_64 and Darwin-arm64, this is $$(uname -s)-$$(uname -m)"; exit 1 ;; \
+	esac
+
+dist: ## The static musl binaries (controller and CLI) into dist/; runs on a Linux x86_64 host (aws-lc-sys needs a musl C toolchain)
+	@test "$$(uname -s)-$$(uname -m)" = "Linux-x86_64" || { echo "dist runs on a Linux x86_64 host, this is $$(uname -s)-$$(uname -m); on a Mac use make build (BUILD_HOST=user@host for the Linux binaries)"; exit 1; }
+	cargo build --locked --profile $(DIST_PROFILE) --target $(MUSL_TARGET) -p ingot-controller -p ingot-cli
+	@mkdir -p dist
+	cp $(addprefix target/$(MUSL_TARGET)/$(DIST_PROFILE)/,$(DIST_BINS)) dist/
+
+dist-darwin: ## The CLI for a Mac into dist/ingot-darwin-arm64; runs on a macOS arm64 host, native
+	@test "$$(uname -s)-$$(uname -m)" = "Darwin-arm64" || { echo "dist-darwin runs on a macOS arm64 host, this is $$(uname -s)-$$(uname -m)"; exit 1; }
+	cargo build --locked --release -p ingot-cli
+	@mkdir -p dist
+	cp target/release/ingot dist/ingot-darwin-arm64
+
+dist-chmod: ## Restore the executable bit on dist/ after a CI artifact download
+	@for b in $(DIST_BINS); do test -f dist/$$b || { echo "dist/$$b missing: download the artifact into dist/ (or make dist) first"; exit 1; }; done
+	chmod +x $(addprefix dist/,$(DIST_BINS))
+
+image: ## Build the controller image locally (the binary is compiled inside the image)
+	$(CONTAINER_CLI) build -t ghcr.io/firestoned/ingot:dev .
+
+# ----- Releases ----------------------------------------------------------------
+
+release-assets: ## Gather RELEASE_DIR for VERSION: binaries and SBOMs from dist/, ingot-VERSION.yaml pinned to IMAGE_DIGEST, checksums
+	@test -n "$(VERSION)" || { echo "set VERSION, e.g. 0.1.0"; exit 1; }
+	@echo "$(IMAGE_DIGEST)" | grep -Eq '^sha256:[0-9a-f]{64}$$' || { echo "set IMAGE_DIGEST to sha256:<64 hex>, got '$(IMAGE_DIGEST)'"; exit 1; }
+	@for b in $(DIST_BINS); do test -x dist/$$b || { echo "dist/$$b missing or not executable: make dist first"; exit 1; }; done
+	@got=$$(dist/ingot --version 2>/dev/null); test "$$got" = "ingot $(VERSION)" || \
+	  { echo "dist/ingot reports '$$got', the release is $(VERSION): run make set-version VERSION=$(VERSION) before building"; exit 1; }
+	@command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl not found"; exit 1; }
+	@mkdir -p "$(RELEASE_DIR)"
+	@cp dist/ingot-controller "$(RELEASE_DIR)/ingot-controller-$(VERSION)-linux-amd64"
+	@cp dist/ingot "$(RELEASE_DIR)/ingot-$(VERSION)-linux-amd64"
+	@if [ -f dist/ingot-darwin-arm64 ]; then cp dist/ingot-darwin-arm64 "$(RELEASE_DIR)/ingot-$(VERSION)-darwin-arm64"; fi
+	@for f in dist/*.cdx.json; do [ -e "$$f" ] || continue; cp "$$f" "$(RELEASE_DIR)/$$(basename "$$f" .cdx.json)-$(VERSION).cdx.json"; done
+	@if [ -f dist/docker-sbom.json ]; then cp dist/docker-sbom.json "$(RELEASE_DIR)/ingot-$(VERSION)-image.sbom.cdx.json"; fi
+	@{ printf '# ingot %s: the CRDs, the controller Deployment and its RBAC, the image pinned by digest. Rendered from deploy/base.\n' "$(VERSION)"; \
+	   kubectl kustomize deploy/base; } \
+	  | sed -E 's#(image: )$(RELEASE_IMAGE):[^[:space:]]+#\1$(RELEASE_IMAGE)@$(IMAGE_DIGEST)#' > "$(RELEASE_DIR)/ingot-$(VERSION).yaml"
+	@grep -q "image: $(RELEASE_IMAGE)@$(IMAGE_DIGEST)" "$(RELEASE_DIR)/ingot-$(VERSION).yaml" || { echo "the install manifest does not pin the image by digest"; exit 1; }
+	@cd "$(RELEASE_DIR)" && rm -f checksums.sha256 && shasum -a 256 ./* > checksums.sha256
+	@echo "✓ $(RELEASE_DIR): $$(ls "$(RELEASE_DIR)" | wc -l | tr -d ' ') files; $(RELEASE_IMAGE)@$(IMAGE_DIGEST)"
+
+release-assets-test: ## Prove release-assets pins the image by digest, refuses a version mismatch, and checksums every file
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  mkdir -p "$$tmp/dist"; \
+	  printf '#!/bin/sh\necho "ingot 0.0.0-test"\n' > "$$tmp/dist/ingot"; cp "$$tmp/dist/ingot" "$$tmp/dist/ingot-controller"; chmod +x "$$tmp/dist/"*; \
+	  cp -R deploy Makefile "$$tmp/"; \
+	  d=sha256:$$(printf 'release-assets-test-image' | shasum -a 256 | cut -d' ' -f1); \
+	  ( cd "$$tmp" && $(MAKE) --no-print-directory -s release-assets VERSION=0.0.0-test IMAGE_DIGEST=$$d RELEASE_DIR="$$tmp/release" >/dev/null ) || { echo "release-assets failed"; exit 1; }; \
+	  grep -q "image: $(RELEASE_IMAGE)@$$d" "$$tmp/release/ingot-0.0.0-test.yaml" || { echo "image not pinned by digest"; exit 1; }; \
+	  grep -q "kind: CustomResourceDefinition" "$$tmp/release/ingot-0.0.0-test.yaml" || { echo "CRDs missing from the install manifest"; exit 1; }; \
+	  ( cd "$$tmp/release" && shasum -a 256 -c checksums.sha256 >/dev/null ) || { echo "checksums do not verify"; exit 1; }; \
+	  ( cd "$$tmp" && $(MAKE) --no-print-directory -s release-assets VERSION=9.9.9 IMAGE_DIGEST=$$d RELEASE_DIR="$$tmp/release2" >/dev/null 2>&1 ) && { echo "a version mismatch was not refused"; exit 1; }; \
+	  echo "release-assets-test: ok"
+
+set-version: ## Set [workspace.package] version in VERSION_FILE to VERSION; fails if the file does not then say so
+	@test -n "$(VERSION)" || { echo "set VERSION, e.g. make set-version VERSION=1.2.3"; exit 1; }
+	@perl -i -pe 's/^version = ".*"/version = "$(VERSION)"/ if /^\[workspace\.package\]/ ... /^\[/' $(VERSION_FILE)
+	@got=$$(awk -F'"' '/^\[workspace\.package\]/ { p = 1; next } /^\[/ { p = 0 } p && /^version *=/ { print $$2; exit }' $(VERSION_FILE)); \
+	  if [ "$$got" != "$(VERSION)" ]; then echo "$(VERSION_FILE): workspace version is '$$got', expected '$(VERSION)'"; exit 1; fi; \
+	  echo "$(VERSION_FILE): workspace version $(VERSION)"
+	@# The lock names every workspace crate at its version, and the builds are --locked.
+	@if [ "$(VERSION_FILE)" = "Cargo.toml" ]; then cargo update --workspace --quiet && echo "Cargo.lock: workspace crates at $(VERSION)"; fi
+
+set-version-test: ## Prove set-version changes the workspace version, and only it, and the workspace still resolves
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  cp Cargo.toml "$$tmp/Cargo.toml"; \
+	  $(MAKE) --no-print-directory -s set-version VERSION=0.0.0-set-version-test VERSION_FILE="$$tmp/Cargo.toml" >/dev/null && \
+	  changed=$$(diff Cargo.toml "$$tmp/Cargo.toml" | grep -c '^>'); \
+	  if [ "$$changed" != "1" ]; then echo "set-version changed $$changed lines, expected exactly 1"; exit 1; fi; \
+	  cp -R Cargo.toml Cargo.lock crates "$$tmp/" && \
+	  $(MAKE) --no-print-directory -s set-version VERSION=9.8.7 VERSION_FILE="$$tmp/Cargo.toml" >/dev/null && \
+	  ( cd "$$tmp" && cargo metadata --format-version 1 >/dev/null 2>"$$tmp/metadata.err" ) || \
+	    { cat "$$tmp/metadata.err"; echo "the workspace does not resolve at a new version"; exit 1; }; \
+	  echo "set-version-test: ok"
+
+# ----- kind (the live tier) ----------------------------------------------------
+
+kind-install: ## Install the pinned kind CLI into $(KIND_BIN_DIR) if missing or another version
+	@if command -v kind >/dev/null 2>&1 && kind version | grep -q "v$(KIND_VERSION) "; then \
+		echo "✓ kind v$(KIND_VERSION) present"; \
+	else \
+		echo "Installing kind v$(KIND_VERSION) into $(KIND_BIN_DIR)..."; \
+		OS=$$(uname -s | tr '[:upper:]' '[:lower:]'); ARCH=$$(uname -m); \
+		case "$$ARCH" in x86_64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; esac; \
+		BIN="kind-$${OS}-$${ARCH}"; URL="https://github.com/kubernetes-sigs/kind/releases/download/v$(KIND_VERSION)"; \
+		TMP=$$(mktemp -d); cd $$TMP && \
+		curl -sSLf -o $$BIN "$$URL/$$BIN" && curl -sSLf -o $$BIN.sha256sum "$$URL/$$BIN.sha256sum" && \
+		EXPECTED=$$(awk '{print $$1}' $$BIN.sha256sum) && \
+		if command -v sha256sum >/dev/null 2>&1; then ACTUAL=$$(sha256sum $$BIN | awk '{print $$1}'); else ACTUAL=$$(shasum -a 256 $$BIN | awk '{print $$1}'); fi && \
+		[ "$$EXPECTED" = "$$ACTUAL" ] || { echo "ERROR: kind checksum mismatch"; exit 1; }; \
+		chmod +x $$BIN; \
+		if [ -w "$(KIND_BIN_DIR)" ]; then mv $$BIN $(KIND_BIN_DIR)/kind; else sudo mv $$BIN $(KIND_BIN_DIR)/kind; fi; \
+		rm -rf $$TMP; echo "✓ kind v$(KIND_VERSION) installed"; \
+	fi
+	@command -v kubectl >/dev/null 2>&1 || { echo "ERROR: kubectl not found on PATH"; exit 1; }
+
+kind-create: kind-install ## Create the kind cluster (no-op if it exists) and write $(KIND_KUBECONFIG)
+	@mkdir -p $(KIND_DIR)
+	@if kind get clusters 2>/dev/null | grep -qx $(KIND_CLUSTER_NAME); then \
+		echo "✓ kind cluster '$(KIND_CLUSTER_NAME)' already exists"; \
+	else \
+		kind create cluster --name $(KIND_CLUSTER_NAME) --image $(KIND_NODE_IMAGE) --config dev/kind/cluster.yaml --wait 120s --kubeconfig $(KIND_KUBECONFIG); \
+	fi
+	@kind get kubeconfig --name $(KIND_CLUSTER_NAME) > $(KIND_KUBECONFIG)
+	@$(KIND_KUBECTL) cluster-info
+
+kind-delete: ## Delete the kind cluster and its kubeconfig
+	-kind delete cluster --name $(KIND_CLUSTER_NAME)
+	rm -rf $(KIND_DIR)
+
+kind-down: kind-delete ## Alias for kind-delete
+
+kind-image: kind-create $(if $(KIND_PREBUILT),,dist) ## The controller image (the shipped Dockerfile's runtime stage over dist/), loaded into the cluster
+	$(CONTAINER_CLI) build --build-arg BINARY_FROM=host -t $(KIND_IMAGE) .
+	@if [ "$(CONTAINER_CLI)" = "podman" ]; then \
+		tmp=$$(mktemp -d); $(CONTAINER_CLI) save --format docker-archive -o $$tmp/image.tar $(KIND_IMAGE) && \
+		kind load image-archive $$tmp/image.tar --name $(KIND_CLUSTER_NAME); rc=$$?; rm -rf $$tmp; exit $$rc; \
+	else \
+		kind load docker-image $(KIND_IMAGE) --name $(KIND_CLUSTER_NAME); \
+	fi
+
+kind-banlieue-crds: kind-create ## banlieue's VirtualMachine CRD, rendered from the pinned banlieue-api, applied (kind runs no VM; the controller's watch needs the type)
+	cargo run -q -p ingot-banlieue --bin banlieue-crds > $(KIND_DIR)/banlieue-crds.json
+	@# A nullable enum carries `null`, which kubectl's client-side check refuses and the API server's structural validation accepts (banlieue applies the same file).
+	$(KIND_KUBECTL) apply --validate=false -f $(KIND_DIR)/banlieue-crds.json
+	$(KIND_KUBECTL) wait --for=condition=Established crd/virtualmachines.banlieue.io --timeout=60s
+
+kind-deploy: kind-create kind-banlieue-crds ## Apply deploy/base through the kind overlay (the CRDs first, then the controller)
+	$(KIND_KUBECTL) apply -f deploy/base/crds/
+	$(KIND_KUBECTL) wait --for=condition=Established crd/apptemplates.ingot.io crd/appinstances.ingot.io --timeout=60s
+	$(KIND_KUBECTL) apply -k dev/kind/overlay
+	$(KIND_KUBECTL) -n ingot-system rollout restart deploy/ingot-controller
+	$(KIND_KUBECTL) -n ingot-system rollout status deploy/ingot-controller --timeout=120s
+
+kind-up: kind-create kind-image kind-deploy ## Cluster + the controller, ready for the live suites
+
+kind-e2e-reconcile: kind-up ## Roadmap 03 live (no VM in kind): a missing template is TemplateNotFound, out-of-bounds values ValuesInvalid
+	KUBECONFIG=$(KIND_KUBECONFIG) ./dev/kind/e2e-reconcile.sh
+
+kind-e2e: kind-e2e-reconcile ## Every live suite against kind (grows with the roadmap)
+
+kind-e2e-ci: ## CI shape: $(KIND_E2E_SUITES), cluster state on failure, cluster deleted after
+	@rc=0; $(MAKE) --no-print-directory $(KIND_E2E_SUITES) || rc=$$?; \
+	  if [ $$rc -ne 0 ]; then $(MAKE) --no-print-directory kind-e2e-logs; fi; \
+	  $(MAKE) --no-print-directory kind-delete; exit $$rc
+
+kind-e2e-logs: ## What a failing live suite needs: the controller's logs, every AppTemplate and AppInstance, their Events
+	-$(KIND_KUBECTL) get pods -A
+	-$(KIND_KUBECTL) get apptemplates -o yaml
+	-$(KIND_KUBECTL) get appinstances -A -o yaml
+	-$(KIND_KUBECTL) get events -A --field-selector involvedObject.kind=AppInstance
+	-$(KIND_KUBECTL) -n ingot-system logs deploy/ingot-controller --tail=200
+
+# ----- CALM (architecture-as-code, FINOS) --------------------------------------
+
+calm-validate: ## Validate the CALM architecture against the meta-schema
+	@command -v npx >/dev/null 2>&1 || { echo "Error: npx not found. Install Node.js"; exit 1; }
+	npx --yes @finos/calm-cli@$(CALM_CLI_VERSION) validate \
+	  -a $(CALM_ARCH) \
+	  -f pretty
+
+calm-diagrams: ## Render CALM Mermaid diagrams into $(CALM_DIAGRAMS_OUT)
+	@command -v npx >/dev/null 2>&1 || { echo "Error: npx not found. Install Node.js"; exit 1; }
+	@mkdir -p $(CALM_DIAGRAMS_OUT)
+	@# Remove only the files the CLI is about to (re)produce, never the whole dir.
+	@rm -f $(CALM_DIAGRAMS_OUT)/system.md $(CALM_DIAGRAMS_OUT)/flows.md $(CALM_DIAGRAMS_OUT)/*.hbs
+	npx --yes @finos/calm-cli@$(CALM_CLI_VERSION) template \
+	  -a $(CALM_ARCH) \
+	  -d $(CALM_TEMPLATES) \
+	  -o $(CALM_DIAGRAMS_OUT)
+	@for f in $(CALM_DIAGRAMS_OUT)/*.hbs; do \
+	  [ -e "$$f" ] || continue; \
+	  mv "$$f" "$${f%.hbs}"; \
+	done
+	@echo "✓ CALM diagrams written to $(CALM_DIAGRAMS_OUT)/"
+
+# ----- Documentation (MkDocs Material) -----------------------------------------
+
+docs: ## Build the MkDocs site into site/ (CALM diagrams are committed; see calm-diagrams)
+	@command -v poetry >/dev/null 2>&1 || { echo "Error: Poetry not found. Install: curl -sSL https://install.python-poetry.org | python3 -"; exit 1; }
+	@poetry install --no-interaction --quiet
+	@poetry run mkdocs build --strict
+	@echo "✓ Documentation built at site/index.html"
+
+docs-serve: ## Serve docs locally with live reload at http://127.0.0.1:8000
+	@command -v poetry >/dev/null 2>&1 || { echo "Error: Poetry not found. Install: curl -sSL https://install.python-poetry.org | python3 -"; exit 1; }
+	@poetry install --no-interaction --quiet
+	@poetry run mkdocs serve --livereload
+
+docs-clean: ## Remove docs build artefacts and venv
+	@rm -rf site/ .venv/
+	@echo "✓ Documentation artefacts cleaned"
+
+clean: ## Remove build artifacts
+	cargo clean
+	rm -rf dist release

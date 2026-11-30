@@ -1,0 +1,67 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# What the controller may do, and nothing more. Roadmap 03 (A3): it reads AppTemplates and
+# AppInstances, writes AppInstance status, and builds each instance from a banlieue
+# VirtualMachine, a user-data Secret and a connection Secret, all owned by the instance.
+# No finalizer is used (owner references garbage-collect everything), so there is no
+# `appinstances` update or patch. The split between platform and customer roles is
+# roadmap 06 (A6).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ingot-controller
+  labels: { app.kubernetes.io/name: ingot }
+rules:
+  - apiGroups: ["ingot.io"]
+    resources: ["apptemplates", "appinstances"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["ingot.io"]
+    resources: ["appinstances/status"]
+    verbs: ["get", "patch", "update"]
+  # Setting blockOwnerDeletion on an owner reference to an AppInstance needs update on its
+  # finalizers subresource where the OwnerReferencesPermissionEnforcement admission
+  # plugin is on. Nothing else: the controller never sets a finalizer.
+  - apiGroups: ["ingot.io"]
+    resources: ["appinstances/finalizers"]
+    verbs: ["update"]
+  # One VM per instance, server-side applied; deleted to replace it.
+  - apiGroups: ["banlieue.io"]
+    resources: ["virtualmachines"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # RISK: Secrets in every namespace. The controller writes `<instance>-userdata` and
+  # `<instance>-connection` beside each instance, wherever customers create them, so a
+  # namespaced Role does not fit yet; its watch is filtered to
+  # app.kubernetes.io/managed-by=ingot, but the grant is not, and a compromised controller
+  # could read any Secret in the cluster. Roadmap 06 (A6) narrows it: a Role per tenant
+  # namespace bound as that namespace opts in.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # Per instance, a Role and RoleBinding `<instance>-userdata-reader` granting banlieue's
+  # controller `get` on that instance's one user-data Secret: banlieue's admission policy
+  # (banlieue-virtualmachine-userdata-authorization) refuses every VM write otherwise. No
+  # `escalate` or `bind`: the controller itself holds `get` on secrets (above), so the API
+  # server lets it grant that. A cleaner grant belongs in banlieue's contract, roadmap 07
+  # (B1).
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # Events on AppInstance transitions (kube-runtime's Recorder writes events.k8s.io/v1).
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ingot-controller
+  labels: { app.kubernetes.io/name: ingot }
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ingot-controller
+subjects:
+  - kind: ServiceAccount
+    name: ingot-controller
+    namespace: ingot-system

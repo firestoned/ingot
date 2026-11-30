@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# The smallest AppInstance: a template reference and nothing else. No AppTemplate named
+# otel-agent exists in the kind tier, so the controller reports Ready=False,
+# TemplateNotFound.
+apiVersion: ingot.io/v1alpha1
+kind: AppInstance
+metadata:
+  name: empty
+  namespace: default
+spec:
+  templateRef:
+    name: otel-agent
+    version: 0.1.0

@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# Supply-chain gate (roadmap "Rust workspace and engineering gates"): permissive or
+# foundation-governed licenses only. GPL, AGPL, LGPL, SSPL and BUSL are denied by not being
+# on the allow-list; a crate under any of them fails `cargo deny check`.
+
+[graph]
+all-features = true
+
+[advisories]
+# No accepted advisory at present. Any waiver is mirrored in .cargo/audit.toml with the
+# same justification (keep the two in sync).
+ignore = []
+
+[licenses]
+allow = [
+  "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "MIT", "BSD-2-Clause", "BSD-3-Clause",
+  "ISC", "Zlib", "Unicode-3.0", "Unicode-DFS-2016", "OpenSSL", "CC0-1.0", "MPL-2.0",
+  # webpki-roots: permissive data license for the Mozilla root store
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# in-repo path dependencies carry no version; they are not wildcards in the supply-chain sense
+allow-wildcard-paths = true
+deny = [
+  { name = "openssl-sys", reason = "rustls only" },
+  { name = "ring", reason = "aws-lc-rs is the only rustls provider" },
+  { name = "serde_yaml", reason = "archived upstream; see the YAML note in Cargo.toml" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+  # banlieue-api, pinned to a release tag once ingot-banlieue depends on it (roadmap 03).
+  "https://github.com/firestoned/banlieue",
+]

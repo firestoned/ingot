@@ -1,0 +1,130 @@
+<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Testing tiers
+
+ingot is tested in tiers. Each one proves something the tier below cannot, and each one runs
+the same way locally and in CI: workflows call `make` targets. Nothing in any tier needs a real
+cluster address, hostname or credential in a tracked file.
+
+| Tier | Command | What it proves | Where it runs |
+| --- | --- | --- | --- |
+| Unit, property, golden | `make check` | Each crate's contract; the validator and renderer over generated inputs; the rendered output of the template, byte for byte; the controller's decisions; the CRDs are fresh | everywhere, every commit |
+| Injection corpus | `make check` | No hostile value reaches rendered output as anything but inert data | everywhere, every commit |
+| cloud-init schema | `make cloud-init-schema` | cloud-init itself accepts the rendered example | CI (`e2e.yaml`, `generated` job), any machine with a container runtime |
+| Fuzzing | `make fuzz` | The validator never panics and never accepts what its rules refuse, over inputs nobody wrote | on demand (not in CI yet) |
+| kind | `make kind-e2e` | The CRDs, the controller image, its RBAC and the manifests behave as designed on a real API server, up to the banlieue `VirtualMachine` object | CI on every PR, any laptop with a container runtime |
+| Lab hypervisor | by hand | One `AppInstance` becomes a working VM through banlieue, reports `Ready`, and serves a client | before a change to the VM path merges, on a lab cluster with banlieue |
+
+## Unit, property and golden: `make check`
+
+`cargo fmt`, clippy with pedantic lints as errors, every test, `cargo deny`.
+
+- **Unit tests** sit beside the code. The controller's decisions are pure functions in
+  `crates/ingot-controller/src/decide.rs` (which reason an instance gets, whether a VM is
+  replaced, what to do with the state banlieue reports, the status that follows) and the
+  objects it writes are built in `objects.rs`, all tested without a cluster; the TCP probe is
+  tested against a local listener.
+- **CRD freshness.** `ingot-api` fails a test when `deploy/base/crds/` differs from what the types
+  generate; run `make crds` and commit the result.
+- **Property tests** (proptest). On `ingot-schema` (`crates/ingot-schema/src/values.rs`):
+  arbitrary strings never panic, accepted values satisfy every rule (a locked parameter only
+  ever holds its default), unknown keys are always refused, forbidden characters are always
+  refused. Unit tests add that a refusal never echoes the value. On `ingot-render`
+  (`crates/ingot-render/src/lib.rs`): a `clusterName` the pattern admits changes nothing in the
+  rendered document but its own slot, and an arbitrary string is either refused or inert.
+- **Golden snapshots** (insta) pin the Ignite template's rendered user-data, its two systemd units
+  and its Spring XML (`crates/ingot-render/src/snapshots/`). A change shows as a snapshot diff in
+  review; `cargo insta review` accepts it. `crates/ingot-render/tests/ignite_example.rs` renders
+  the shipped `examples/apache-ignite/` files themselves.
+- **The CLI fails closed.** Tests run `lint` and `render` over the example and over broken
+  inputs, and assert that `publish` and a `render` without `--dry-run` fail
+  (`crates/ingot-cli/src/lib.rs`).
+
+## The injection corpus
+
+`crates/ingot-testkit/src/injection.rs` holds 47 customer-shaped values that try to become
+structure: shell substitution, separators and newlines; YAML that closes its scalar, opens a key
+or a document, or starts a `#cloud-config` or Jinja header; XML that opens an element, an entity
+or a CDATA section; Spring's `#{` and `${`; systemd specifiers and line continuations; path
+traversal; control characters, separators, bidirectional overrides and over-long values.
+
+Every entry runs through the validator (`crates/ingot-schema/src/values.rs`) and through every
+string-typed slot of the Ignite template and every field of the render context
+(`crates/ingot-render/src/lib.rs`). The test either sees it refused, naming the parameter and
+never the value, or parses the rendered output and asserts that nothing changed but the slot the
+value fills, and that the raw value appears nowhere in the user-data (it travels base64 inside
+its file).
+
+It is the regression suite for every later template
+([ADR-0008](../adr/0008-security-core-in-pure-crates.md)). A new class of trick found anywhere
+(a review, a fuzz crash, an advisory in a serializer) is added here first, then fixed.
+
+## Fuzzing: `make fuzz`
+
+One cargo-fuzz target lives in `fuzz/`: `validate` (`fuzz/fuzz_targets/validate.rs`) feeds
+arbitrary bytes, as JSON values, through `ingot_schema::validate` against a fixed parameter set,
+and checks that it never panics and that anything accepted keeps every string rule. It needs a
+nightly toolchain and `cargo-fuzz`:
+
+```bash
+make fuzz                      # each target for FUZZ_SECONDS (60 by default)
+make fuzz FUZZ_SECONDS=600
+```
+
+A renderer target is roadmap 02 work, and fuzzing does not run in CI yet. A crash is minimised,
+added as a regression test (and to the injection corpus if it is a new class), then fixed.
+
+## Rendered cloud-config against cloud-init's schema: `make cloud-init-schema`
+
+Every `examples/*/apptemplate.yaml` is rendered by the CLI with the `appinstance.yaml` beside it,
+then checked with `cloud-init schema --annotate` in a Debian 13 container (the release the
+templates boot), so a renderer change that produces a document cloud-init would reject is caught
+before any VM boots. CI runs it in the `generated` job of `e2e.yaml`.
+
+## kind: `make kind-e2e`
+
+`make kind-up` creates a one-node kind cluster (`dev/kind/cluster.yaml`, the node image pinned by
+digest in the `Makefile`), builds the controller image from the shipped `Dockerfile`'s runtime
+stage, loads it, installs banlieue's `VirtualMachine` CRD (rendered from the pinned `banlieue-api`
+by the `banlieue-crds` binary, `make kind-banlieue-crds`), applies ingot's CRDs and then
+`deploy/base` through `dev/kind/overlay`. `make kind-e2e` runs every live suite;
+`make kind-e2e-ci` is the CI shape (the suites, the controller's logs and every `AppInstance` on
+failure, the cluster deleted after).
+
+| Target | Suite |
+| --- | --- |
+| `make kind-e2e-reconcile` | `dev/kind/e2e-reconcile.sh`: `dev/examples/empty-appinstance.yaml` (a template that does not exist) reports `TemplateNotFound`; `dev/examples/appinstance-invalid-values.yaml` (`heapMiB` above its maximum) reports `ValuesInvalid`, with no VM or user-data Secret and the refused value absent from status; the Ignite example reports `Provisioning` with the user-data Secret, the reader Role and RoleBinding for banlieue's controller and the `VirtualMachine`, all owned by the instance, the VM referencing the Secret and carrying the status's digest; deleting the instance garbage-collects all four. Each at the instance's generation, never `Ready` |
+
+kind runs no banlieue controller and no hypervisor, so no VM boots here: this tier proves
+everything up to the `VirtualMachine` object and nothing past it. Suites grow with the roadmap;
+an admission suite for roadmap 01's CEL policy comes once the controller or `deploy/` installs it.
+
+## Lab hypervisor, end to end
+
+The whole path on real hardware, by hand, because CI cannot reach a hypervisor. Each run is
+recorded in the pull request that changes the path, and no address, host name or cluster name
+from it is committed.
+
+1. Build the controller image on the build host (`make image`) and load it onto the lab
+   cluster's nodes, rather than pushing a test image to a registry.
+2. Apply `deploy/base` through a private overlay that sets that image and, if needed,
+   `INGOT_BANLIEUE_CONTROLLER_SA`. The overlay lives outside this repository.
+3. Apply `examples/apache-ignite/apptemplate.yaml` with `machine.className` and
+   `machine.imageName` patched to the lab's `VMClass` and `VMImage`.
+4. Apply an `AppInstance` whose VM lands on a network the cluster's pods can reach, and follow
+   its `Ready` reason through `Provisioning`, `WaitingForAddress` and `ProbeFailing` to
+   `Serving`.
+5. From a pod, connect an Ignite thin client to the `host` and `port` the connection Secret
+   gives, put a value into a cache and get it back.
+6. Delete the instance and check that the VM, both Secrets, the Role and the RoleBinding go
+   with it.
+
+The first run for roadmap 03 passed on 2026-11-30: the Ignite example reached `Serving`
+about three minutes after its VM was scheduled, a thin client in a pod wrote and read a key
+on an `ACTIVE` cluster, and a changed value replaced the VM, which served again. The run
+found two things now fixed or recorded: deleting an instance must keep banlieue's read grant
+until the VM is gone (ADR-0011), and on a bridged network banlieue's Cloud Hypervisor
+provider may not learn the guest's address until the host has talked to it (roadmap 07),
+so an instance can wait at `WaitingForAddress`. From roadmap 04 the same
+run includes a forced rebuild with the data intact.

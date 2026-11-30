@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- ingot: a cast bar of refined metal, drawn as a trapezoid bar with its top face lit. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="16" x2="0" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 48 L16 30 H48 L56 48 Z" fill="url(#g)" stroke="#0b0b1a" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M16 30 L22 20 H42 L48 30 Z" fill="#fbbf24" stroke="#0b0b1a" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M25 25 H39" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+  <path d="M14 44 H50" stroke="#0b0b1a" stroke-width="1.5" stroke-linecap="round" opacity="0.35"/>
+</svg>

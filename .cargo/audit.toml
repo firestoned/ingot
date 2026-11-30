@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# cargo-audit configuration (the CI security-scan composite). Accepted
+# advisories are mirrored in deny.toml with the same justification; keep the
+# two in sync.
+
+[advisories]
+# No accepted advisory at present.
+ignore = []

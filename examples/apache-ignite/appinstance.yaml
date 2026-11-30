@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# A customer's single-node Ignite. Customer data, untrusted (ADR-0003): every value is
+# checked against the apache-ignite template's parameters and nothing else. Unset
+# parameters take the template's defaults; thinClientPort is locked and cannot be set.
+apiVersion: ingot.io/v1alpha1
+kind: AppInstance
+metadata:
+  name: orders-cache
+  namespace: default
+spec:
+  templateRef:
+    name: apache-ignite
+    version: 2.17.0-1
+  values:
+    clusterName: orders
+    heapMiB: 2048
+    dataRegionMiB: 1024
+    persistence: true
+    walMode: LOG_ONLY

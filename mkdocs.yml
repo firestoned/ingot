@@ -1,0 +1,167 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# ingot documentation, MkDocs Material. The source is the docs/ tree in place
+# (docs_dir below), so the paths the project rules reference (docs/adr,
+# docs/security/threat-model.md, docs/architecture) stay canonical.
+
+site_name: ingot, vetted applications on banlieue VMs
+site_url: https://firestoned.github.io/ingot/
+site_description: >-
+  A Kubernetes controller that turns a customer's typed AppInstance into a
+  banlieue VirtualMachine running a vetted application from a platform-authored
+  AppTemplate, with no customer-written cloud-config anywhere in the path, and
+  rebuilds it at least weekly.
+site_author: Erick Bourgeois
+
+repo_url: https://github.com/firestoned/ingot
+repo_name: firestoned/ingot
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+site_dir: site
+
+# CALM sources are architecture-as-code inputs, not pages; the rendered
+# Mermaid diagrams under docs/architecture/diagrams/ are the published half.
+exclude_docs: |
+  architecture/calm/
+
+copyright: Copyright &copy; 2026 Erick Bourgeois
+
+theme:
+  name: material
+  language: en
+  palette:
+    # Dark first: the "slate" scheme is the default, light is the toggle.
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  font:
+    text: Inter
+    code: JetBrains Mono
+  logo: assets/mark.svg
+  favicon: assets/mark.svg
+  features:
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.indexes
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.tooltips
+  icon:
+    repo: fontawesome/brands/github
+    edit: material/pencil
+    view: material/eye
+
+extra_css:
+  - stylesheets/theme.css
+
+plugins:
+  - search:
+      lang: en
+      separator: '[\s\-,:!=\[\]()"/]+|(?!\b)(?=[A-Z][a-z])|\.(?!\d)|&[lg]t;'
+  - git-revision-date-localized:
+      # Creation dates stay off: a page that is new in the working tree has no
+      # git log yet, and the plugin's creation-date probe warns on it, which
+      # would fail the --strict build (kept for its broken-link checking).
+      enable_creation_date: false
+      type: timeago
+      fallback_to_build_date: true
+      enable_git_follow: false
+      strict: false
+
+markdown_extensions:
+  # Python Markdown
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      permalink_title: Anchor link to this section
+      toc_depth: 3
+  # PyMdown Extensions
+  - pymdownx.betterem:
+      smart_enable: all
+  - pymdownx.caret
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.smartsymbols
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+      combine_header_slug: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.tilde
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/firestoned/ingot
+      name: ingot on GitHub
+  generator: true
+
+nav:
+  - Home: index.md
+  - Guides:
+      - Getting started: guides/getting-started.md
+      - Authoring templates: guides/authoring-templates.md
+      - Testing tiers: guides/testing.md
+  - Architecture:
+      - System: architecture/diagrams/system.md
+      - Flows: architecture/diagrams/flows.md
+  - Design:
+      - Overview: design/index.md
+      - Templates and instances: design/templates.md
+  - ADRs:
+      - "ADR-0001: Record architecture decisions": adr/0001-record-architecture-decisions.md
+      - "ADR-0002: A separate project, a one-way client of banlieue": adr/0002-separate-project-one-way-client-of-banlieue.md
+      - "ADR-0003: Trusted template, untrusted instance, closed vocabulary": adr/0003-trusted-template-untrusted-instance-closed-vocabulary.md
+      - "ADR-0004: No string-template engine": adr/0004-no-string-template-engine.md
+      - "ADR-0005: Cattle VMs, rebuilt at least weekly": adr/0005-cattle-vms-rebuilt-at-least-weekly.md
+      - "ADR-0006: Locked-down access, recovery is a rebuild": adr/0006-locked-down-access-recovery-is-a-rebuild.md
+      - "ADR-0007: Raw manifests and kustomize, permissive licenses": adr/0007-raw-manifests-kustomize-permissive-licenses.md
+      - "ADR-0008: The security core in pure crates": adr/0008-security-core-in-pure-crates.md
+      - "ADR-0009: Interim first-boot install for templates": adr/0009-interim-first-boot-install.md
+      - "ADR-0010: The closed primitive set, and what a settings file refuses": adr/0010-closed-primitives-and-settings-file-refusals.md
+      - "ADR-0011: The controller's VM path, and the RBAC it needs": adr/0011-the-controllers-vm-path-and-its-rbac.md
+  - Security:
+      - Threat model: security/threat-model.md

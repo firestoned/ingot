@@ -1,0 +1,41 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingot-controller
+  labels: { app.kubernetes.io/name: ingot }
+spec:
+  # One replica until leader election lands (roadmap 06, A6).
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: ingot }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: ingot }
+    spec:
+      serviceAccountName: ingot-controller
+      # No Service: the controller serves nothing. It only calls the API server and makes
+      # outbound TCP probes to the VMs it builds.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: controller
+          image: ghcr.io/firestoned/ingot:dev
+          env:
+            - { name: RUST_LOG, value: "info,ingot_controller=debug" }
+            # The reporting instance on the controller's Events.
+            - name: INGOT_POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            # banlieue's controller, granted `get` on each instance's user-data Secret.
+            - { name: INGOT_BANLIEUE_CONTROLLER_SA, value: banlieue-system/banlieue-controller }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

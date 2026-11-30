@@ -1,0 +1,38 @@
+[package]
+name = "ingot-banlieue"
+description = "Typed client for banlieue's VirtualMachine API, the one way ingot reaches a hypervisor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# No doctests in this workspace: skip the rustdoc pass `cargo test` would run for none.
+[lib]
+doctest = false
+
+# banlieue's VirtualMachine CRD, rendered from the pinned banlieue-api, for the kind tier
+# (`make kind-banlieue-crds`): kind runs no hypervisor, but the CRD lets the controller's
+# watch start and its refusals be tested live.
+[[bin]]
+name = "banlieue-crds"
+path = "src/bin/banlieue_crds.rs"
+test = false
+
+[dependencies]
+banlieue-api.workspace = true
+kube.workspace = true
+k8s-openapi.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+# A fake Kubernetes API for the apply path, as mediatore's stores test theirs.
+tower-test = "0.4"
+http = "1"
+http-body-util = "0.1"
+
+[lints]
+workspace = true

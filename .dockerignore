@@ -1,0 +1,8 @@
+# Build context for the Dockerfile. The source tree goes in (the container build stage
+# compiles it); build output stays out, except `dist/`, where `make dist` puts the
+# host-built musl binary that the `BINARY_FROM=host` stage copies.
+target
+.git
+.kind
+site
+.venv

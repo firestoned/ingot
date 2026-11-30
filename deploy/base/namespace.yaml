@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# The controller's own namespace. Pod Security `restricted` is enforced: the pod is
+# written for it (deployment.yaml). Customers' AppInstances never live here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingot-system
+  labels:
+    app.kubernetes.io/name: ingot
+    pod-security.kubernetes.io/enforce: restricted

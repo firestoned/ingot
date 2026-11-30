@@ -1,0 +1,60 @@
+<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# 15: Apache Ignite, single node (C2)
+
+**Status: in progress.** A vertical slice runs ahead of the roadmaps it depends on: the
+template (`examples/apache-ignite/`, version `2.17.0-1`), its validator (roadmap 01), the
+renderer with Spring XML built as typed data (roadmap 02), and the controller creating the
+VM through banlieue (roadmap 03), with an interim install of OpenJDK 21 and the Ignite zip
+pinned by SHA-512 at first boot until the image pipeline (roadmap 08, B2) exists
+(ADR-0009). With persistence on, `ignite-activate.service` activates the node, because
+Ignite ignores `clusterStateOnStart` on a persistent node's first start. The template is
+`Stateless` until retained disks land; it ran on the lab hypervisor on 2026-11-30.
+
+## Scope
+
+Image, config rendering from typed values, data disk, health probe, connection Secret.
+
+**Size:** M (3 to 4 weeks, one engineer working focused).
+
+Ignite exercises state; clustering follows in roadmap 16.
+
+## Exit criteria
+
+> A single node survives the weekly rebuild with its data
+
+## Tasks
+
+- [ ] Template with a typed knob set (memory, persistence on or off, ports within
+      bounds, a bounded set of cache settings), its readable files for the login
+      accounts, and its state class (volume-backed) (done: `clusterName`, `heapMiB`,
+      `dataRegionMiB`, `persistence`, `walMode`, a locked `thinClientPort`; open: cache
+      settings, readable files, `VolumeBacked`)
+- [x] Ignite XML settings built from typed values with quick-xml (ADR-0004); the
+      injection corpus's XML tricks run over every knob
+- [x] Interim first-boot install of Java and Ignite from digest-pinned artifacts
+      (ADR-0009), until roadmap 08 ships the image
+- [ ] Data disk for the persistence directory, retained across a rebuild
+- [ ] Health probe that gates `Ready` (the node serves, not merely boots) (today a TCP
+      connection to the thin client port gates `Ready`)
+- [x] Connection Secret (address, thin client port)
+- [x] Golden snapshots for the template version
+- [x] Lab hypervisor run: one node to `Ready`, data written and read by a thin client from a pod, 2026-11-30
+- [ ] Weekly rebuild with data intact (needs roadmap 04)
+- [ ] Image from the pipeline replaces the interim install (needs roadmap 08)
+
+## Dependencies
+
+Roadmap 03 (a single VM end to end), roadmap 04 (the rebuild with retained disks, for
+the exit criteria), roadmap 08 (the image) and roadmap 13 (the authoring kit). The
+vertical slice runs ahead on roadmaps 01, 02 and 03 and the interim install.
+
+## Risks and open questions
+
+- **Ignite rebuild causes data loss or rebalance storms**: the first stateful template
+  fails its core promise. Mitigation: stable consistentId per ordinal, one node at a
+  time, disruption budget, snapshot before version upgrades.
+- The interim install widens first boot (network fetches, package installation) and is
+  retired by roadmap 08; it never takes a customer value into a command line.
+- Open: which settings-file formats must be supported first (Ignite XML, YAML)?

@@ -1,0 +1,68 @@
+<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# 01: Schema and validation (A1)
+
+**Status: in progress.** The parameter types, the validator (`check_template`,
+`validate`, `Schema`), its property tests, the injection corpus and a cargo-fuzz target
+are done (`crates/ingot-schema`, `fuzz/`, `make fuzz`). `admission_policy` generates the
+ValidatingAdmissionPolicy and binding (CEL) per template, but nothing installs it yet: the
+controller or `deploy/` must, and the kind admission suite follows. Pattern syntax that
+differs between Rust's `regex` and RE2 (`\d`, `\w`, `\s`, `\b`, the `x` flag) is refused,
+and so is a `List` of `Bool`.
+
+## Scope
+
+Template parameter types (bool, int, enum, pattern string, bounded list, locked),
+validator, generated CEL admission policy.
+
+**Size:** M (3 to 4 weeks, one engineer working focused).
+
+Part of the security core with roadmap 02 (A2): nothing downstream should start before
+the injection corpus exists, because it is the regression suite for every later template.
+
+## Exit criteria
+
+> Invalid values rejected at admission and again in the controller, property tests and fuzzing on the validator pass
+
+## Tasks
+
+- [x] Parameter types in `ingot-schema`: `bool`, `int` (bounds), `enum`, pattern
+      `string` (RE2 syntax, linear time, length bound), bounded `list` (item type, max
+      length), `locked` (a template value the instance cannot set)
+- [x] The template's parameter schema in `AppTemplate` (`ingot-api`), the values in
+      `AppInstance`; unknown keys rejected, never ignored
+- [x] Validator: pure (no I/O, `#![forbid(unsafe_code)]`), returns every violation with
+      the parameter's path, never a partial accept
+- [x] Generated CEL admission policy (`ValidatingAdmissionPolicy` and binding) per
+      template version, from the same schema the validator reads
+      (`crates/ingot-schema/src/admission.rs`)
+- [ ] The admission policy installed for each template (by the controller or `deploy/`), so
+      invalid values are refused at admission
+- [x] The controller re-validates every AppInstance before rendering, whatever admission
+      said; a failure sets a condition with the violations and renders nothing
+- [ ] One set of invalid inputs fed to both the admission policy (kind) and the
+      validator (unit), so the two cannot drift
+- [x] Property tests (proptest): arbitrary values never panic; accepted values satisfy
+      every bound; locked values can never be overridden
+- [x] Fuzzing (cargo-fuzz) on the validator (`make fuzz`): one target, `validate`, with a
+      parameter of every type in one set rather than a target per type; it ran 156k inputs
+      in 60 seconds clean. Not in CI yet
+- [x] The first injection corpus entries in `ingot-testkit` run against the validator
+- [ ] ADR for the parameter vocabulary; threat-model pass
+
+## Dependencies
+
+Roadmap 00 (the CRD types and the generator). Starts together with roadmap 00 and
+roadmap 07 (B1): the validator is one of the two longest-lead items.
+
+## Risks and open questions
+
+- **Renderer injection bug** (shared with roadmap 02): a customer value becomes root code
+  on first boot. Mitigation: closed vocabulary, injection corpus, fuzzing, validation in
+  admission and in the controller.
+- CEL cost limits: a long bounded list or a complex pattern can exceed the API server's
+  CEL cost budget; the generator must refuse a schema whose policy would not fit, rather
+  than emit a weaker one.
+- Pattern semantics differ between CEL's RE2 and the Rust `regex` crate at the edges;
+  restrict patterns to the common subset and test both.

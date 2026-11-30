@@ -1,0 +1,148 @@
+<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Design
+
+How ingot is built, part by part. The other sections answer different questions:
+
+| Section | Answers |
+| --- | --- |
+| [ADRs](../adr/0001-record-architecture-decisions.md) | *Why* a decision was taken, and what was rejected |
+| [Guides](../guides/getting-started.md) | *How* to deploy, use and test it |
+| [Architecture](../architecture/diagrams/system.md) | *What* the components and flows are, as a model (CALM) |
+| [Threat model](../security/threat-model.md) | *What can go wrong* at each trust boundary, and what stops it |
+| **Design** (this section) | *How the code is organised*: what each part owns, how an instance moves through it, and the rules it keeps |
+
+Where something is planned and not built, the page says so and names the roadmap.
+
+## The workspace
+
+The security core lives in pure crates with no I/O, so it can be fuzzed and tested without a
+cluster ([ADR-0008](../adr/0008-security-core-in-pure-crates.md)). The controller is a thin
+shell around them.
+
+| Crate | Responsibility | Pure | Roadmap |
+| --- | --- | --- | --- |
+| `ingot-api` | `AppTemplate` and `AppInstance` types (kube derive, schemars), CRD generation (`make crds`), no logic | yes | 00 |
+| `ingot-schema` | Parameter types, bounds, patterns, locked values; `check_template`, `validate` (which alone builds a `Validated`) and `Schema` (a parameter list compiled once); `admission_policy`, which generates a `ValidatingAdmissionPolicy` and its binding in CEL from a template | yes, `forbid(unsafe_code)` | 01 |
+| `ingot-render` | Closed primitives (file, directory, user, unit, artifact, package; [ADR-0010](../adr/0010-closed-primitives-and-settings-file-refusals.md)), the Ignite workload builder, cloud-config and Spring XML from typed data, claims and conflict checks | yes, `forbid(unsafe_code)` | 02 |
+| `ingot-banlieue` | The typed client for banlieue's `VirtualMachine` API on the pinned `banlieue-api`; the only crate that knows banlieue's types ([ADR-0002](../adr/0002-separate-project-one-way-client-of-banlieue.md)). Its `banlieue-crds` binary renders banlieue's CRD for the kind tier | no | 03 |
+| `ingot-controller` | The reconciler on the kube-rs runtime: fetch, validate, render, create, probe, status (`lib.rs`); every decision a pure function (`decide.rs`); the Secrets, Role and RoleBinding it writes (`objects.rs`); later lifecycle and rolling replacement | no | 00, 03, 04 |
+| `ingot-cli` | The `ingot` binary for template authors: `template lint` and `template render --dry-run` over files; `template publish` refuses until roadmap 13 | no | 13 |
+| `ingot-testkit` | The injection corpus (golden snapshots live beside the renderer, in `crates/ingot-render/src/snapshots/`); a dev-dependency only, never in a shipped binary | yes | 01, 02 |
+
+The dependency graph points one way: the controller and the CLI depend on `ingot-render`, which
+depends on `ingot-schema`, which depends on `ingot-api`. Only the controller depends on
+`ingot-banlieue`. The CLI and the controller share the same validator and renderer, so what
+`ingot template render --dry-run` prints is what the controller would put in the Secret.
+
+## From AppInstance to serving VM
+
+```mermaid
+flowchart LR
+  inst["AppInstance<br/>(customer namespace)"] --> fetch["fetch AppTemplate<br/>name + version"]
+  fetch --> val["ingot-schema<br/>validate"]
+  val --> ren["ingot-render<br/>render"]
+  ren --> sec["Secret<br/>instance-userdata"]
+  sec --> rbac["Role + RoleBinding<br/>instance-userdata-reader"]
+  rbac --> vm["banlieue<br/>VirtualMachine"]
+  sec -.->|"userData secretRef"| vm
+  vm --> addr["address<br/>from VM status"]
+  addr --> probe["TCP probe<br/>first service port"]
+  probe --> ready["Ready=True<br/>+ connection Secret"]
+```
+
+1. **Fetch.** The controller reads the `AppTemplate` named by `spec.templateRef.name` and checks
+   that its `spec.version` equals `spec.templateRef.version` exactly. An instance never floats to
+   a newer template version; an upgrade is an edit to the instance, and a replacement.
+2. **Validate.** `ingot-schema` checks the template's own parameter list, then the instance's
+   `values` against it: unknown keys refused, types, bounds, patterns, lengths, list sizes,
+   required parameters present, locked parameters equal to their default. Defaults fill what the
+   instance did not set. The result is a `Validated`, which only the validator can build.
+3. **Render.** `ingot-render` builds the cloud-config for the template's workload kind from the
+   `Validated` values and a context of names the controller owns (namespace, name, hostname), and
+   returns the user-data and the service ports. No customer value is interpolated into a string
+   ([ADR-0004](../adr/0004-no-string-template-engine.md)).
+4. **Create.** If a `VirtualMachine` for the instance exists and was built from other
+   user-data (its `ingot.io/rendered-digest` annotation), another class or another image, the
+   controller deletes it and waits until it is gone: a plain delete-then-create, so the old VM
+   stops serving before the new one boots (rolling and surge replacement are roadmap 04). It
+   then server-side applies, in order: the Secret `<instance>-userdata` holding the user-data
+   under the key `userdata`; a Role and RoleBinding `<instance>-userdata-reader` that let
+   banlieue's controller ServiceAccount `get` that one Secret, which banlieue's admission policy
+   requires before it accepts a VM referencing it; and the banlieue `VirtualMachine`
+   `<instance>` from the template's `machine.className` and `machine.imageName`, with its
+   user-data taken from the Secret and the digest as its annotation. Every object carries a
+   controller owner reference to the `AppInstance`, so deletion cascades. The user-data Secret, Role and
+   RoleBinding also carry a plain owner reference to the VM, so they outlive it while banlieue
+   removes its finalizer, a VM write its admission policy allows only while banlieue can read
+   the Secret. The status records
+   the VM's name and the SHA-256 of the rendered user-data.
+5. **Probe.** Once banlieue reports the VM `Ready` with an address, the controller opens a TCP
+   connection to the first service port (for Ignite, the thin client port 10800) from its own
+   pod, with a 3 second timeout, and tries again every 15 seconds until it answers.
+6. **Ready.** The controller writes the Secret `<instance>-connection` in the instance's
+   namespace (`host`, `port`, and one key per named port, for Ignite `thin-client`) and the
+   instance reports `Ready=True`, `Serving`, with its address.
+
+Every reconcile runs all six steps again: nothing from a previous render is trusted, and the
+user-data Secret is re-applied each time. A changed digest, class or image replaces the VM;
+from roadmap 04 so does the VM reaching its maximum age
+([ADR-0005](../adr/0005-cattle-vms-rebuilt-at-least-weekly.md)).
+
+banlieue's controller ServiceAccount is a flag: `--banlieue-controller-sa` (environment
+`INGOT_BANLIEUE_CONTROLLER_SA`), `namespace/name`, default
+`banlieue-system/banlieue-controller` (`crates/ingot-controller/src/main.rs`).
+
+## Status and conditions
+
+`Ready` is the condition every consumer reads. Its reason says where the instance stopped. A
+message names the parameter or the step, never a customer value.
+
+| Reason | `Ready` | Meaning |
+| --- | --- | --- |
+| `TemplateNotFound` | `False` | No `AppTemplate` has the referenced name |
+| `TemplateVersionMismatch` | `False` | The template exists, but its `spec.version` is not the one the instance pins |
+| `TemplateInvalid` | `False` | The template's own parameter list fails `check_template`: a platform bug, not the customer's |
+| `ValuesInvalid` | `False` | The instance's values fail validation; the message names the parameter and the rule |
+| `RenderFailed` | `False` | The renderer refused (a claim conflict, a workload builder error) |
+| `Provisioning` | `False` | The Secret and `VirtualMachine` exist; banlieue is creating or booting the VM |
+| `WaitingForAddress` | `False` | The VM runs but banlieue has not reported an address yet |
+| `ProbeFailing` | `False` | The VM has an address but the application does not answer its probe yet (first-boot install takes minutes, [ADR-0009](../adr/0009-interim-first-boot-install.md)) |
+| `Serving` | `True` | The application answers; the address and connection Secret are current |
+
+The reasons are constants in `crates/ingot-controller/src/decide.rs`. A replacement under way
+reports `Provisioning` with a message naming the VM being replaced. The controller emits an
+Event on the `AppInstance` each time the `Ready` reason changes (a Warning for a refusal or
+`ProbeFailing`), and writes status only when it differs from what the instance carries, so a
+second pass over the same observations changes nothing. A refusal is looked at again when the
+instance or its template changes, or every 5 minutes; an instance on its way to `Serving` every
+15 seconds.
+
+The rest of the status (`crates/ingot-api/src/instance.rs`):
+
+| Field | Meaning |
+| --- | --- |
+| `observedGeneration` | The `metadata.generation` the status was computed from |
+| `virtualMachine` | The name of the banlieue `VirtualMachine` serving the instance |
+| `address` | The address clients connect to, once the VM reports one |
+| `connectionSecret` | The Secret in the instance's namespace with connection details |
+| `renderedDigest` | SHA-256 of the user-data the current VM was built from |
+| `conditions` | Kubernetes conditions, `Ready` first |
+
+## Rules every part keeps
+
+- **Fail closed.** A capability that is not built refuses, never passes, and an instance is
+  never `Ready` before its first port answers. `ingot template publish` exits non-zero, and
+  `render` refuses to run without `--dry-run` (`crates/ingot-cli/src/lib.rs`).
+- **The instance is data.** No field of an `AppInstance` reaches the VM except through a typed,
+  validated parameter slot ([ADR-0003](../adr/0003-trusted-template-untrusted-instance-closed-vocabulary.md)).
+- **Never echo a refused value.** Errors and conditions name the parameter and the rule.
+- **No string templates.** Every output format is a typed structure and a serializer.
+- **The controller asks for what it uses.** Its RBAC grows with each roadmap and no further
+  (`deploy/base/rbac.yaml`). Today that includes Secrets, Roles and RoleBindings in every
+  namespace, because instances live wherever customers create them; roadmap 06 narrows it
+  ([threat model](../security/threat-model.md)).
+- **One decision, one record.** A change to a trust boundary, a CRD, the template vocabulary or
+  an output format starts with an ADR, then the CALM model, then a failing test, then the code,
+  then these pages and the threat model.

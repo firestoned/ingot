@@ -1,0 +1,162 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# End-to-end verification of the controller against a real API server: the CRDs
+# rendered from the Rust types, applied to a kind cluster, the controller image built
+# from the shipped Dockerfile's runtime stage over the host-built binary, and the live
+# suites driving AppInstances through it: `make kind-e2e-ci`.
+#
+# What this proves beyond `cargo test`: the generated CRDs are accepted by a real API
+# server (and their admission rules fire), the RBAC in deploy/base is enough and no
+# more, the image starts as its non-root user, and the reconcile loop a human runs
+# (`make kind-e2e`) is the same thing CI runs.
+#
+# The live tier is one build and one run. `kind-build` compiles the musl binaries once
+# (`make dist`) and hands dist/ on as an artifact; `kind-live` brings up its cluster from
+# that dist/ (`KIND_PREBUILT=1`) and runs `KIND_E2E_SUITES` (by default `kind-e2e`, the
+# aggregate of every suite, which grows with the roadmaps). When the tier gets slow, it
+# splits into shards as mediatore's did: a matrix over KIND_E2E_SUITES on the same dist/.
+#
+# `generated` checks that the committed generated files are fresh: the CRDs under
+# deploy/base/crds are what `make crds` renders from ingot-api, and deploy/base and the
+# kind overlay still build with kustomize (`make manifests`).
+#
+# Not here: the lab hypervisor tier. A3 and later (roadmap 03 onwards) are proven end to
+# end on a real banlieue provider, which a GitHub-hosted runner cannot reach. A change to
+# the controller's VM path is run there by hand before merge, and the result is stated in
+# the PR (.claude/rules/testing.md).
+
+name: E2E
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  # Reusable: callable from a release pipeline or dependabot-auto-merge.
+  workflow_call:
+    inputs:
+      # Never passed: its default is what tells a called run (true) from this workflow's
+      # own pull_request run (unset), which the jobs' `if:` needs for Dependabot's PRs.
+      called:
+        description: "Leave the default: marks the run as a workflow_call invocation"
+        type: boolean
+        default: true
+  workflow_dispatch:
+
+# A newer run of the same event on the same ref cancels the older one (a second push to
+# the PR, the next merge to main). Across events, a merge to main cancels the merged PR's runs and
+# a release cancels main's: the preempt job in build.yaml (scripts/ci-preempt.sh).
+concurrency:
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # A runner builds once: incremental state only slows the build and bloats the cache.
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Dependabot's PRs get this workflow once, as dependabot-auto-merge's gate (a
+  # workflow_call, `inputs.called`); the pull_request run of the same PR skips every job
+  # rather than run the tiers a second time. Every other event and author runs them.
+  generated:
+    name: 🧾 Generated files are fresh (CRDs, manifests, cloud-init schema)
+    if: ${{ inputs.called || github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (moving ref: re-pin quarterly)
+
+      - name: Cache cargo dependencies
+        uses: firestoned/github-actions/rust/cache-cargo@f52366c4f57f0110012035ac1bcd0bee4075b3e9 # v1.4.0
+        with:
+          key: crdgen
+
+      # The CRDs are rendered from ingot-api's types and never hand-edited: a type change
+      # without `make crds` in the same commit fails here.
+      - name: Render the CRDs
+        run: make crds
+
+      - name: Fail on CRD drift
+        run: git diff --exit-code deploy/base/crds
+
+      # kubectl ships on ubuntu-latest; the target fails loudly if missing.
+      - name: Render the manifests
+        run: make manifests
+
+      # Every example template rendered by the CLI, then checked by cloud-init's own
+      # schema validator in a Debian 13 container (roadmap 02's CI gate).
+      - name: Rendered user-data passes cloud-init schema
+        run: make cloud-init-schema
+
+  # The one compile of the live tier: dist/ingot-controller and dist/ingot, musl, release.
+  kind-build:
+    name: 🦀 Binaries for the live suites
+    if: ${{ inputs.called || github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # musl: the image is the shipped Dockerfile's runtime stage over the host-built
+      # static binary (`make dist`), so the cargo cache does the heavy lifting.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (moving ref: re-pin quarterly)
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Install musl tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Cache cargo dependencies
+        uses: firestoned/github-actions/rust/cache-cargo@f52366c4f57f0110012035ac1bcd0bee4075b3e9 # v1.4.0
+
+      - name: Build the binaries
+        run: make dist
+
+      # Read by the live job of this run only: a day is plenty.
+      - name: Upload dist/
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kind-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  kind-live:
+    name: 🧪 Live suites in kind
+    if: ${{ inputs.called || github.event.pull_request.user.login != 'dependabot[bot]' }}
+    needs: [kind-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download dist/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kind-dist
+          path: dist
+
+      - name: Restore the executable bits (artifacts drop them)
+        run: make dist-chmod
+
+      # Docker and kubectl ship on ubuntu-latest (no Helm: deploy/ is raw manifests and
+      # kustomize); `make kind-install` fetches the pinned kind CLI (checksum verified).
+      # The target tears the cluster down after, and dumps the controller's logs and
+      # every AppInstance on failure.
+      - name: Live suites against the controller in kind
+        run: make kind-e2e-ci KIND_PREBUILT=1

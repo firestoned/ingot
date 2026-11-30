@@ -1,0 +1,567 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "actor-customer",
+      "node-type": "actor",
+      "name": "Customer",
+      "description": "A tenant who requests an application by writing an AppInstance in a namespace their RBAC allows. Authenticated by the Kubernetes API server, not trusted: every value is treated as a possible injection (ADR-0003). Never writes cloud-config, scripts, files or packages."
+    },
+    {
+      "unique-id": "actor-platform-author",
+      "node-type": "actor",
+      "name": "Platform template author",
+      "description": "The platform team: writes, reviews and versions AppTemplates and the workload builders in ingot-render, and checks them with the ingot CLI. Trusted; a template is code that becomes root on every VM built from it."
+    },
+    {
+      "unique-id": "system-ingot",
+      "node-type": "system",
+      "name": "ingot",
+      "description": "The controller and its pure security core (ADR-0002, ADR-0008): turns an AppInstance into a banlieue VirtualMachine running the vetted application its AppTemplate describes, through cloud-init user-data rendered from typed data (ADR-0004), and replaces the VM at least weekly (ADR-0005). Runs as a restricted, non-root Deployment in ingot-system.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "service-ingot-controller",
+      "node-type": "service",
+      "name": "ingot controller",
+      "description": "crates/ingot-controller on the kube-rs runtime, deployed by deploy/base (roadmap 03). Per AppInstance: get the AppTemplate, check the pinned version, check_template, validate, render; server-side apply the owned Secret <instance>-userdata, the owned Role and RoleBinding <instance>-userdata-reader that let banlieue's controller ServiceAccount get only that Secret, and the owned banlieue VirtualMachine <instance> annotated with ingot.io/rendered-digest (deleted and recreated when the digest, class or image changes); TCP-probe the first service port; write the Secret <instance>-connection and report Ready=True, Serving. Decisions are pure functions (decide.rs); no finalizer, owner references garbage-collect everything.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "service-ingot-validator",
+      "node-type": "service",
+      "name": "Validator (ingot-schema)",
+      "description": "Pure crate, no I/O, forbid(unsafe_code) (roadmap 01): parameter types Bool, Int, Enum, String, List with bounds, anchored patterns on the linear-time regex crate (syntax that differs between Rust and RE2 refused), lengths, list sizes and locked values; check_template, validate (which alone builds a Validated) and Schema (compiled once). admission_policy generates a ValidatingAdmissionPolicy and binding in CEL per template; generated, not yet installed by the controller or deploy/. Property tests, the injection corpus and a cargo-fuzz target.",
+      "metadata": {
+        "status": "in-progress"
+      }
+    },
+    {
+      "unique-id": "service-ingot-renderer",
+      "node-type": "service",
+      "name": "Renderer (ingot-render)",
+      "description": "Pure crate, no I/O, forbid(unsafe_code) (roadmap 02): closed primitives (File, Directory, User, Unit, Artifact, Package; ADR-0010) and the Ignite workload builder produce cloud-config serialized by serde-saphyr and Spring XML by quick-xml (SpEL and placeholder openers refused); file contents base64 in write_files, runcmd fixed argv starting set -e, systemd units with a fixed hardening block, never root; claims and conflict checks; no string-template engine (ADR-0004). Golden snapshots and the injection corpus through every string slot.",
+      "metadata": {
+        "status": "in-progress"
+      }
+    },
+    {
+      "unique-id": "service-ingot-cli",
+      "node-type": "service",
+      "name": "ingot CLI",
+      "description": "crates/ingot-cli: template lint <apptemplate.yaml> and template render <apptemplate.yaml> [--values <appinstance.yaml>] --dry-run for authors, sharing the validator and renderer with the controller and never contacting a cluster; template publish (signed OCI artifacts) is roadmap 13 and exits non-zero until then.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "data-asset-apptemplate",
+      "node-type": "data-asset",
+      "name": "AppTemplate",
+      "description": "Cluster-scoped, platform-authored, versioned CRD (ingot.io/v1alpha1, crates/ingot-api/src/template.rs): parameters, workload kind with digest-pinned artifacts and packages (ADR-0009), state class, banlieue machine class and image. Trusted (ADR-0003).",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "data-asset-appinstance",
+      "node-type": "data-asset",
+      "name": "AppInstance",
+      "description": "Namespaced customer CRD (ingot.io/v1alpha1, crates/ingot-api/src/instance.rs): a template name, an exact version and values for its parameters, nothing else. Untrusted data. Status: observed generation, VM name, address, connection Secret, rendered digest, conditions.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "data-asset-user-data-secret",
+      "node-type": "data-asset",
+      "name": "User-data Secret",
+      "description": "The Secret <instance>-userdata (key userdata) in the instance's namespace: the rendered cloud-config, written by the controller on every reconcile and read by banlieue through the VirtualMachine's secretRef, which banlieue's controller may get through the per-instance reader Role. Root code on first boot; its SHA-256 is on the VM's ingot.io/rendered-digest annotation and the instance's status. A customer who can write Secrets in that namespace could alter it before banlieue reads it (accepted risk in the threat model).",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "data-asset-connection-secret",
+      "node-type": "data-asset",
+      "name": "Connection Secret",
+      "description": "The Secret <instance>-connection, written by the controller in the instance's namespace once the first service port accepts a TCP connection: host, port, and one key per named port.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
+      "unique-id": "service-kubernetes-api",
+      "node-type": "service",
+      "name": "Kubernetes API",
+      "description": "The only transport between ingot, banlieue and customers: CRDs, Secrets, RBAC and admission."
+    },
+    {
+      "unique-id": "system-banlieue",
+      "node-type": "system",
+      "name": "banlieue",
+      "description": "The generic VM controller (separate project). ingot is a one-way client of its VirtualMachine API through ingot-banlieue (ADR-0002); banlieue learns nothing about applications."
+    },
+    {
+      "unique-id": "system-app-vm",
+      "node-type": "system",
+      "name": "Application VM",
+      "description": "A banlieue VirtualMachine built from one render of one template version: cloud-init runs the user-data as root at first boot, installs the pinned packages and artifacts (ADR-0009), starts the workload. Immutable, replaced at least every 7 days (ADR-0005); no root, sudo, SFTP or break-glass (ADR-0006).",
+      "metadata": {
+        "status": "in-progress"
+      }
+    },
+    {
+      "unique-id": "service-artifact-hosts",
+      "node-type": "service",
+      "name": "Package mirror and artifact hosts",
+      "description": "The distribution's signed repositories and the https hosts a template's artifacts are pinned to by SHA-512, reached by the VM at first boot until per-template images exist (ADR-0009)."
+    },
+    {
+      "unique-id": "service-openbao",
+      "node-type": "service",
+      "name": "OpenBao SSH CA",
+      "description": "Signs short-lived SSH certificates for login users from OIDC groups; the controller's token is limited by policy to ssh/roles/ingot-* (roadmap 10, ADR-0006).",
+      "metadata": {
+        "status": "planned"
+      }
+    },
+    {
+      "unique-id": "service-spire",
+      "node-type": "service",
+      "name": "SPIRE",
+      "description": "Workload identity for each VM from a one-time bootstrap token, mTLS for companions; no secret in user-data (roadmap 09).",
+      "metadata": {
+        "status": "planned"
+      }
+    },
+    {
+      "unique-id": "service-otel-gateway",
+      "node-type": "service",
+      "name": "OTEL gateway",
+      "description": "Gateway collector in Kubernetes: tenant and VM attributes stamped from the credential, rate and cardinality limits, boot status reported as conditions (roadmap 11).",
+      "metadata": {
+        "status": "planned"
+      }
+    },
+    {
+      "unique-id": "service-image-pipeline",
+      "node-type": "service",
+      "name": "Image pipeline",
+      "description": "One immutable, signed image per template version with an SBOM, replacing the first-boot install (roadmap 08).",
+      "metadata": {
+        "status": "planned"
+      }
+    },
+    {
+      "unique-id": "service-template-registry",
+      "node-type": "service",
+      "name": "Template registry",
+      "description": "An allow-listed OCI registry of signed template artifacts with semver and a license field (roadmap 13).",
+      "metadata": {
+        "status": "planned"
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "rel-ingot-composition",
+      "description": "ingot is the controller with its pure security core and the CLI that shares it, and the two CRDs that are its API.",
+      "relationship-type": {
+        "composed-of": {
+          "container": "system-ingot",
+          "nodes": [
+            "service-ingot-controller",
+            "service-ingot-validator",
+            "service-ingot-renderer",
+            "service-ingot-cli",
+            "data-asset-apptemplate",
+            "data-asset-appinstance"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "rel-customer-appinstance",
+      "description": "The customer writes an AppInstance: a template reference and values, through the Kubernetes API under their own RBAC.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "actor-customer",
+          "nodes": [
+            "data-asset-appinstance"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "rel-author-apptemplate",
+      "description": "The platform author writes an AppTemplate and checks it with ingot template lint and render --dry-run before applying it.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "actor-platform-author",
+          "nodes": [
+            "data-asset-apptemplate",
+            "service-ingot-cli"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "rel-customer-vm-ssh",
+      "description": "Planned (roadmap 10): SSH with a 30 minute OpenBao certificate, unprivileged, no SFTP or forwarding.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "actor-customer",
+          "nodes": [
+            "system-app-vm"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "rel-controller-kube-api",
+      "description": "The controller watches AppInstances, AppTemplates and the VMs and Secrets it labels, patches instance status, writes Events, and applies the user-data Secret, its reader Role and RoleBinding, the VirtualMachine and the connection Secret as its ServiceAccount (deploy/base/rbac.yaml: Secrets, Roles and RoleBindings cluster-wide until the roadmap 06 RBAC split).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "service-kubernetes-api"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "rel-controller-validator",
+      "description": "In process: the template's parameters are checked, then the instance's values against them.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "service-ingot-validator"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-controller-renderer",
+      "description": "In process: a Validated and the controller's own names in, user-data and service ports out.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "service-ingot-renderer"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-cli-validator",
+      "description": "In process: template lint runs the controller's own check_template.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-cli"
+          },
+          "destination": {
+            "node": "service-ingot-validator"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-cli-renderer",
+      "description": "In process: template render --dry-run prints what the controller would store.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-cli"
+          },
+          "destination": {
+            "node": "service-ingot-renderer"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-controller-user-data-secret",
+      "description": "The controller writes the rendered user-data on every reconcile and records its SHA-256 on the VM's annotation and the instance's status.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "data-asset-user-data-secret"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-banlieue-user-data-secret",
+      "description": "banlieue reads the user-data from the Secret its VirtualMachine references, allowed by the per-instance reader Role and RoleBinding the controller writes (banlieue's admission policy requires the grant).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-banlieue"
+          },
+          "destination": {
+            "node": "data-asset-user-data-secret"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-controller-connection-secret",
+      "description": "Written once the first service port accepts a TCP connection: host, port and the named ports.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "data-asset-connection-secret"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-customer-connection-secret",
+      "description": "The customer's clients read the connection Secret in their own namespace.",
+      "relationship-type": {
+        "interacts": {
+          "actor": "actor-customer",
+          "nodes": [
+            "data-asset-connection-secret"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "rel-banlieue-kube-api",
+      "description": "banlieue reconciles the VirtualMachine and reads its user-data from the Secret reference.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-banlieue"
+          },
+          "destination": {
+            "node": "service-kubernetes-api"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "rel-banlieue-vm",
+      "description": "banlieue creates and boots the VM on a hypervisor with the rendered user-data as its cloud-init input.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-banlieue"
+          },
+          "destination": {
+            "node": "system-app-vm"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-vm-artifact-hosts",
+      "description": "First boot: packages from signed repositories, artifacts over https checked against the template's SHA-512 (ADR-0009).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-app-vm"
+          },
+          "destination": {
+            "node": "service-artifact-hosts"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "rel-controller-vm-probe",
+      "description": "A TCP connection to the workload's first service port, at the address banlieue reports, from the controller pod.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "system-app-vm"
+          }
+        }
+      },
+      "protocol": "TCP"
+    },
+    {
+      "unique-id": "rel-controller-openbao",
+      "description": "Planned (roadmap 10): per-tenant SSH roles under ssh/roles/ingot-* only.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "service-openbao"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "rel-vm-spire",
+      "description": "Planned (roadmap 09): node attestation with a one-time bootstrap token.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-app-vm"
+          },
+          "destination": {
+            "node": "service-spire"
+          }
+        }
+      },
+      "protocol": "mTLS"
+    },
+    {
+      "unique-id": "rel-vm-otel-gateway",
+      "description": "Planned (roadmap 11): telemetry and boot status, attributes stamped from the credential.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "system-app-vm"
+          },
+          "destination": {
+            "node": "service-otel-gateway"
+          }
+        }
+      },
+      "protocol": "mTLS"
+    },
+    {
+      "unique-id": "rel-image-pipeline-banlieue",
+      "description": "Planned (roadmap 08): a signed image per template version, referenced by digest.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-image-pipeline"
+          },
+          "destination": {
+            "node": "system-banlieue"
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-controller-template-registry",
+      "description": "Planned (roadmap 13): templates admitted only as signed artifacts from an allow-listed registry.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "service-template-registry"
+          }
+        }
+      },
+      "protocol": "HTTPS"
+    }
+  ],
+  "flows": [
+    {
+      "unique-id": "flow-appinstance-to-serving-vm",
+      "name": "AppInstance to serving VM",
+      "description": "From a customer's AppInstance to a VM that serves the vetted application (roadmap 03). Every step is built; kind proves it up to the VirtualMachine object, and the run on the lab hypervisor, under way, proves the rest.",
+      "transitions": [
+        {
+          "sequence-number": 1,
+          "relationship-unique-id": "rel-customer-appinstance",
+          "description": "The customer applies an AppInstance naming a template and an exact version, with values."
+        },
+        {
+          "sequence-number": 2,
+          "relationship-unique-id": "rel-controller-kube-api",
+          "description": "The controller observes it and reads the AppTemplate; a missing template or a different version stops here (TemplateNotFound, TemplateVersionMismatch)."
+        },
+        {
+          "sequence-number": 3,
+          "relationship-unique-id": "rel-controller-validator",
+          "description": "The validator checks the template (TemplateInvalid) and the values against it (ValuesInvalid), filling defaults."
+        },
+        {
+          "sequence-number": 4,
+          "relationship-unique-id": "rel-controller-renderer",
+          "description": "The renderer builds the cloud-config from typed data (RenderFailed on a refusal)."
+        },
+        {
+          "sequence-number": 5,
+          "relationship-unique-id": "rel-controller-user-data-secret",
+          "description": "The controller writes the user-data Secret, the reader Role and RoleBinding for banlieue's controller, and the owned VirtualMachine with the rendered digest (Provisioning)."
+        },
+        {
+          "sequence-number": 6,
+          "relationship-unique-id": "rel-banlieue-kube-api",
+          "description": "banlieue reconciles the VirtualMachine."
+        },
+        {
+          "sequence-number": 7,
+          "relationship-unique-id": "rel-banlieue-user-data-secret",
+          "description": "banlieue reads the user-data from the Secret the VirtualMachine references."
+        },
+        {
+          "sequence-number": 8,
+          "relationship-unique-id": "rel-banlieue-vm",
+          "description": "banlieue boots the VM; cloud-init runs the user-data (WaitingForAddress until banlieue reports an address)."
+        },
+        {
+          "sequence-number": 9,
+          "relationship-unique-id": "rel-vm-artifact-hosts",
+          "description": "First boot installs the pinned packages and artifacts and starts the workload."
+        },
+        {
+          "sequence-number": 10,
+          "relationship-unique-id": "rel-controller-vm-probe",
+          "description": "The controller opens a TCP connection to the first service port until it answers (ProbeFailing until then)."
+        },
+        {
+          "sequence-number": 11,
+          "relationship-unique-id": "rel-controller-connection-secret",
+          "description": "The controller writes the connection Secret and sets Ready=True with the reason Serving and the address."
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "project": "ingot, vetted applications on banlieue VMs",
+    "repository": "https://github.com/firestoned/ingot",
+    "license": "Apache-2.0",
+    "calm-schema-version": "1.2",
+    "phase": "Roadmap 00 (A0) foundations done. The validator (roadmap 01) and renderer (roadmap 02) are implemented for the first template, Apache Ignite 2.17 on one node (roadmap 15); the controller builds the VM through banlieue (roadmap 03), with its end-to-end run on the lab hypervisor under way. The generated admission policy is not yet installed."
+  },
+  "adrs": [
+    "docs/adr/0001-record-architecture-decisions.md",
+    "docs/adr/0002-separate-project-one-way-client-of-banlieue.md",
+    "docs/adr/0003-trusted-template-untrusted-instance-closed-vocabulary.md",
+    "docs/adr/0004-no-string-template-engine.md",
+    "docs/adr/0005-cattle-vms-rebuilt-at-least-weekly.md",
+    "docs/adr/0006-locked-down-access-recovery-is-a-rebuild.md",
+    "docs/adr/0007-raw-manifests-kustomize-permissive-licenses.md",
+    "docs/adr/0008-security-core-in-pure-crates.md",
+    "docs/adr/0009-interim-first-boot-install.md",
+    "docs/adr/0010-closed-primitives-and-settings-file-refusals.md"
+  ]
+}

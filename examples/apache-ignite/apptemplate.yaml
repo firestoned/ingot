@@ -1,0 +1,75 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# Apache Ignite 2.17, one server node, state on the VM's disk (roadmap 15, C2).
+#
+# Platform-authored and trusted (ADR-0003): the parameters below are the only values a
+# customer may set. The renderer's Ignite builder (crates/ingot-render/src/ignite.rs)
+# turns them into Spring XML and a systemd unit; nothing here is a script or a template
+# string. Java and the tools the interim first-boot install needs come from `packages`,
+# and the distribution zip is pinned by SHA-512 (ADR-0009).
+#
+# machine.className and machine.imageName are placeholders; a deployment overlay sets the
+# real banlieue VMClass and VMImage names.
+apiVersion: ingot.io/v1alpha1
+kind: AppTemplate
+metadata:
+  name: apache-ignite
+spec:
+  version: 2.17.0-1
+  description: Apache Ignite 2.17, single server node
+  license: Apache-2.0
+  # The node's state lives on the VM's own disk for now, so a rebuild starts empty; this
+  # becomes VolumeBacked once retained data disks land (roadmap 04, A4).
+  stateClass: Stateless
+  parameters:
+    - name: clusterName
+      type: String
+      description: A label for the cluster, carried as an Ignite user attribute.
+      pattern: "[a-z][a-z0-9-]{0,30}"
+      maxLength: 31
+      default: ignite
+    - name: heapMiB
+      type: Int
+      description: The JVM heap, in MiB.
+      minimum: 512
+      maximum: 16384
+      default: 1024
+    - name: dataRegionMiB
+      type: Int
+      description: The default data region's maximum size, in MiB (off-heap).
+      minimum: 256
+      maximum: 65536
+      default: 512
+    - name: persistence
+      type: Bool
+      description: Native persistence for the default data region.
+      default: true
+    - name: walMode
+      type: Enum
+      description: The write-ahead log mode, when persistence is on.
+      values: [LOG_ONLY, FSYNC, BACKGROUND]
+      default: LOG_ONLY
+    - name: thinClientPort
+      type: Int
+      description: The thin client port. Locked.
+      minimum: 1024
+      maximum: 65535
+      default: 10800
+      locked: true
+  workload:
+    kind: Ignite
+    packages:
+      - openjdk-21-jre-headless
+      - unzip
+      - curl
+      - ca-certificates
+    artifacts:
+      - name: distribution
+        url: https://archive.apache.org/dist/ignite/2.17.0/apache-ignite-2.17.0-bin.zip
+        # From apache-ignite-2.17.0-bin.zip.sha512 beside the zip, and checked against
+        # the downloaded file.
+        sha512: cd14c9344cc91e9d328a4c4478d9686edc9e1065a0b558e345389a6241afcdfc29f927644cecaf1243a0db7e02113e4dd81ba2df44b65c75c8ec08cab3d405a1
+  machine:
+    className: ignite-small
+    imageName: debian-13-cloud

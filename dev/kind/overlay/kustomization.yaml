@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# deploy/base in kind: the image is the locally built one, loaded with `kind load`,
+# never pulled.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../deploy/base
+images:
+  - name: ghcr.io/firestoned/ingot
+    newName: ghcr.io/firestoned/ingot
+    newTag: kind
+patches:
+  - target: { kind: Deployment, name: ingot-controller }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never

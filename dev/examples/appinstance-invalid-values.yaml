@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Erick Bourgeois, ingot
+# SPDX-License-Identifier: Apache-2.0
+#
+# An AppInstance of examples/apache-ignite/apptemplate.yaml whose value is out of bounds
+# (heapMiB above its maximum): the controller reports Ready=False, ValuesInvalid, and
+# builds nothing. The kind tier's second case (dev/kind/e2e-reconcile.sh).
+apiVersion: ingot.io/v1alpha1
+kind: AppInstance
+metadata:
+  name: invalid-values
+  namespace: default
+spec:
+  templateRef:
+    name: apache-ignite
+    version: 2.17.0-1
+  values:
+    heapMiB: 999999

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Roadmap detail docs
@@ -19,7 +19,7 @@ platform integration, C0 to C4 for the template catalog).
 | 04 | A4 | [04-a4-lifecycle.md](04-a4-lifecycle.md) | Replicas, rolling and surge replace, maxAge, retained disks, snapshots |
 | 05 | A5 | [05-a5-composition.md](05-a5-composition.md) | Primary plus companions in systemd slices, claim conflicts at admission |
 | 06 | A6 | [06-a6-hardening.md](06-a6-hardening.md) | Metrics, events, CRD versioning and conversion, the platform and customer RBAC split |
-| 07 | B1 | [07-b1-banlieue-contract.md](07-b1-banlieue-contract.md) | What ingot needs from banlieue: retained disks, user-data from a Secret, snapshots |
+| 07 | B1 | [07-b1-banlieue-contract.md](07-b1-banlieue-contract.md) | What quartier needs from banlieue: retained disks, user-data from a Secret, snapshots |
 | 08 | B2 | [08-b2-image-pipeline.md](08-b2-image-pipeline.md) | One signed, digest-pinned image per template version via Kairos |
 | 09 | B3 | [09-b3-workload-identity.md](09-b3-workload-identity.md) | A SPIRE identity per VM with no secret in user-data |
 | 10 | B4 | [10-b4-openbao-ssh.md](10-b4-openbao-ssh.md) | 30 minute SSH certificates from OpenBao, no root, no sudo, no SFTP |

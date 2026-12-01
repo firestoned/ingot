@@ -1,29 +1,29 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ingot
+# quartier
 
-> **ingot** (English: a bar of refined metal, cast in a mould; IPA /ˈɪŋ.ɡət/, "ING-gut")
+> **quartier** (French: *a quarter*, a neighbourhood of a town; IPA /kaʁ.tje/, "kar-TYAY")
 >
-> Vetted applications on [banlieue](https://github.com/firestoned/banlieue) VMs. ingot turns a
-> customer's typed request into a virtual machine that runs an application the platform team
-> wrote and tested, with no customer-written cloud-config anywhere in the path, and casts it
-> again from the same mould at least once a week.
+> Vetted applications on [banlieue](https://github.com/firestoned/banlieue) VMs. quartier turns
+> a customer's typed request into a virtual machine that runs an application the platform team
+> wrote and tested, with no customer-written cloud-config anywhere in the path, and rebuilds it
+> from the same template at least once a week.
 
-[![Build](https://github.com/firestoned/ingot/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/firestoned/ingot/actions/workflows/build.yaml)
-[![E2E](https://github.com/firestoned/ingot/actions/workflows/e2e.yaml/badge.svg?branch=main)](https://github.com/firestoned/ingot/actions/workflows/e2e.yaml)
-[![Documentation](https://github.com/firestoned/ingot/actions/workflows/docs.yaml/badge.svg?branch=main)](https://firestoned.github.io/ingot/)
+[![Build](https://github.com/firestoned/quartier/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/firestoned/quartier/actions/workflows/build.yaml)
+[![E2E](https://github.com/firestoned/quartier/actions/workflows/e2e.yaml/badge.svg?branch=main)](https://github.com/firestoned/quartier/actions/workflows/e2e.yaml)
+[![Documentation](https://github.com/firestoned/quartier/actions/workflows/docs.yaml/badge.svg?branch=main)](https://firestoned.github.io/quartier/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/rust-1.96%2B-orange.svg?logo=rust)
 
 banlieue schedules VMs and stays generic: it boots an image with the user-data it is given and
-knows nothing about applications. ingot is the layer above it that knows applications, and
+knows nothing about applications. quartier is the layer above it that knows applications, and
 nothing else. A platform team writes an `AppTemplate` (cluster-scoped, trusted, versioned code);
 a customer writes an `AppInstance` (namespaced, untrusted data) that names a template version and
 sets the values its parameters allow. The controller validates the values, renders the
 cloud-init user-data itself from typed data, and creates a banlieue `VirtualMachine` from it.
 
-- **One-way dependency.** ingot is a client of banlieue's `VirtualMachine` API. banlieue never
+- **One-way dependency.** quartier is a client of banlieue's `VirtualMachine` API. banlieue never
   learns about apps ([ADR-0002](docs/adr/0002-separate-project-one-way-client-of-banlieue.md)).
 - **Trusted template, untrusted instance.** An instance is checked against its template's
   parameter schema and nothing else
@@ -48,13 +48,13 @@ the cluster. Phase status: [ROADMAPS.md](ROADMAPS.md).
 
 ```
 crates/
-├── ingot-api/          AppTemplate and AppInstance types (kube derive, schemars), CRD generation, no logic
-├── ingot-schema/       parameter types, bounds, locked values, the validator (pure, no I/O)
-├── ingot-render/       closed primitives, cloud-config and settings files built from typed data (pure, no I/O)
-├── ingot-banlieue/     the typed client for banlieue's VirtualMachine API; the only crate that knows banlieue
-├── ingot-controller/   the reconciler on the kube-rs runtime: validate, render, create, probe, status
-├── ingot-cli/          the `ingot` command for template authors: `template lint`, `render --dry-run`, `publish`
-└── ingot-testkit/      test-only: the injection corpus; never in a shipped binary
+├── quartier-api/          AppTemplate and AppInstance types (kube derive, schemars), CRD generation, no logic
+├── quartier-schema/       parameter types, bounds, locked values, the validator (pure, no I/O)
+├── quartier-render/       closed primitives, cloud-config and settings files built from typed data (pure, no I/O)
+├── quartier-banlieue/     the typed client for banlieue's VirtualMachine API; the only crate that knows banlieue
+├── quartier-controller/   the reconciler on the kube-rs runtime: validate, render, create, probe, status
+├── quartier-cli/          the `quartier` command for template authors: `template lint`, `render --dry-run`, `publish`
+└── quartier-testkit/      test-only: the injection corpus; never in a shipped binary
 deploy/                 raw manifests (kustomize): the CRDs, the controller, its RBAC; no Helm
 dev/                    the kind cluster, its overlay and the live suites' scripts and fixtures
 docs/adr/               architecture decision records
@@ -67,7 +67,7 @@ examples/               vetted templates, each an apptemplate.yaml, its admissio
 
 ## Methodology
 
-ingot follows the same **Architecture Driven Development** cycle as banlieue and mediatore,
+quartier follows the same **Architecture Driven Development** cycle as banlieue and mediatore,
 `ADR → CALM → TDD → implement → docs → threat model`, with the rules in
 [`.claude/rules/`](.claude/rules/). The architecture is modeled in
 [CALM](docs/architecture/calm/architecture.json) (`make calm-validate`, `make calm-diagrams`;
@@ -85,9 +85,9 @@ cluster writes and reads, and a changed value replaces the VM and serves again.
 | Piece | State |
 | --- | --- |
 | Workspace, CRD types, generated CRDs (`make crds`, a unit test fails on a stale file), raw manifests, the kind tier, CI | done (roadmap 00) |
-| The validator: parameter types, bounds, patterns, locked values; property tests, the injection corpus, a cargo-fuzz target (`ingot-schema`) | implemented (roadmap 01) |
-| The CEL admission policy generated from a template (`ingot template policy`, `make policies`), installed with the template; the controller refuses to build until it is installed and current | implemented (roadmap 01, ADR-0012); kind proves it against a real API server (`make kind-e2e-admission`) |
-| The renderer: closed primitives, cloud-config and Ignite's Spring XML from typed data, claims, golden snapshots, the injection corpus through every string slot, `cloud-init schema` in CI (`ingot-render`) | implemented for the Ignite template (roadmap 02); settings-file ingest not started |
+| The validator: parameter types, bounds, patterns, locked values; property tests, the injection corpus, a cargo-fuzz target (`quartier-schema`) | implemented (roadmap 01) |
+| The CEL admission policy generated from a template (`quartier template policy`, `make policies`), installed with the template; the controller refuses to build until it is installed and current | implemented (roadmap 01, ADR-0012); kind proves it against a real API server (`make kind-e2e-admission`) |
+| The renderer: closed primitives, cloud-config and Ignite's Spring XML from typed data, claims, golden snapshots, the injection corpus through every string slot, `cloud-init schema` in CI (`quartier-render`) | implemented for the Ignite template (roadmap 02); settings-file ingest not started |
 | The controller: template lookup, validation, render, user-data Secret, banlieue `VirtualMachine`, TCP probe, connection Secret, `Ready=True` with `Serving` | implemented (roadmap 03); kind proves it up to the `VirtualMachine` object (`make kind-e2e`); proven end to end on the lab hypervisor (ADR-0011) |
 | Lifecycle (replicas, rolling replacement, weekly rebuild, retained disks), composition, hardening and the RBAC split | planned (roadmaps 04 to 06) |
 | Platform: banlieue contract, image pipeline, SPIRE, OpenBao SSH, telemetry gateway, compliance evidence | planned (roadmaps 07 to 12, mostly in other repositories) |
@@ -115,8 +115,8 @@ make kind-up
 make kind-e2e
 
 # check a template and render it with an instance's values, without touching a cluster
-cargo run -q -p ingot-cli -- template lint examples/apache-ignite/apptemplate.yaml
-cargo run -q -p ingot-cli -- template render examples/apache-ignite/apptemplate.yaml \
+cargo run -q -p quartier-cli -- template lint examples/apache-ignite/apptemplate.yaml
+cargo run -q -p quartier-cli -- template render examples/apache-ignite/apptemplate.yaml \
   --values examples/apache-ignite/appinstance.yaml --dry-run
 
 # the rendered example against cloud-init's own schema, in a Debian 13 container

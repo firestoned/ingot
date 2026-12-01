@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Roadmap 03 (A3) live, the part kind can prove: kind runs no hypervisor (only banlieue's
@@ -32,9 +32,9 @@ missing="dev/examples/empty-appinstance.yaml"
 invalid="dev/examples/appinstance-invalid-values.yaml"
 valid="examples/apache-ignite/appinstance.yaml"
 
-fail() { echo "FAIL: $*"; $kubectl -n ingot-system logs deploy/ingot-controller --tail=80 || true; exit 1; }
+fail() { echo "FAIL: $*"; $kubectl -n quartier-system logs deploy/quartier-controller --tail=80 || true; exit 1; }
 
-$kubectl -n ingot-system rollout status deploy/ingot-controller --timeout=120s
+$kubectl -n quartier-system rollout status deploy/quartier-controller --timeout=120s
 # No policy yet: whatever an earlier run left is removed first.
 $kubectl delete -f "$policy" --ignore-not-found >/dev/null
 $kubectl apply -f "$template"
@@ -90,7 +90,7 @@ expect orders-cache Provisioning built
 uid=$($kubectl -n default get appinstance orders-cache -o jsonpath='{.metadata.uid}')
 digest=$($kubectl -n default get appinstance orders-cache -o jsonpath='{.status.renderedDigest}')
 vm_owner=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].uid}')
-vm_digest=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.annotations.ingot\.io/rendered-digest}')
+vm_digest=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.annotations.quartier\.io/rendered-digest}')
 vm_secret=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.spec.userData.secretRef.name}/{.spec.userData.secretRef.key}')
 secret_owner=$($kubectl -n default get secret orders-cache-userdata -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].uid}')
 userdata=$($kubectl -n default get secret orders-cache-userdata -o jsonpath='{.data.userdata}' | base64 -d)
@@ -121,7 +121,7 @@ done
 echo "PASS: the user-data Secret, Role and RoleBinding are owned by the instance and the VM"
 
 # kind runs no banlieue controller: a finalizer stands in for banlieue.io/virtualmachine.
-$kubectl -n default patch virtualmachine.banlieue.io orders-cache --type=merge -p '{"metadata":{"finalizers":["test.ingot.io/hold"]}}' >/dev/null
+$kubectl -n default patch virtualmachine.banlieue.io orders-cache --type=merge -p '{"metadata":{"finalizers":["test.quartier.io/hold"]}}' >/dev/null
 $kubectl -n default delete appinstance orders-cache --wait=true --timeout=60s
 for _ in $(seq 1 30); do
   deleting=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.deletionTimestamp}' 2>/dev/null || true)

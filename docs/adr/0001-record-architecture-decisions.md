@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0001: Record architecture decisions
@@ -7,7 +7,7 @@
 
 ## Context
 
-ingot turns customer data into code that runs as root on a VM's first boot. Where trust lives,
+quartier turns customer data into code that runs as root on a VM's first boot. Where trust lives,
 what a customer may say and how the output is built are the product, not implementation
 detail, and they must be written down before the code that depends on them.
 

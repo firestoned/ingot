@@ -1,12 +1,12 @@
 <!--
-Copyright (c) 2026 Erick Bourgeois, ingot
+Copyright (c) 2026 Erick Bourgeois, quartier
 SPDX-License-Identifier: Apache-2.0
 -->
 # Security Policy
 
 ## Supported Versions
 
-ingot is pre-1.0 and under active development. Only the latest commit on
+quartier is pre-1.0 and under active development. Only the latest commit on
 `main` and the most recent release receive security fixes.
 
 | Version | Supported |
@@ -16,13 +16,13 @@ ingot is pre-1.0 and under active development. Only the latest commit on
 
 ## Reporting a Vulnerability
 
-Use GitHub [private vulnerability reporting](https://github.com/firestoned/ingot/security/advisories/new).
+Use GitHub [private vulnerability reporting](https://github.com/firestoned/quartier/security/advisories/new).
 Do not open a public issue for a security finding, and do not record specific
 unremediated findings in the public [threat model](docs/security/threat-model.md).
 
 You can expect an acknowledgement within a week. Please include the commit or
-release you tested, the component (the validator in `ingot-schema`, the renderer in
-`ingot-render`, the admission policy, the controller, the `ingot` CLI, a template),
+release you tested, the component (the validator in `quartier-schema`, the renderer in
+`quartier-render`, the admission policy, the controller, the `quartier` CLI, a template),
 and a reproduction. For a renderer or validator finding, the AppTemplate and the
 AppInstance values that trigger it are the reproduction.
 

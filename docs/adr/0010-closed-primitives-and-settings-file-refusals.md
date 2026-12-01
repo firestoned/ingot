@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0010: The closed primitive set, and what a settings file refuses
@@ -19,7 +19,7 @@ after XML escaping has done its job.
 1. **The primitives are closed:** `File`, `Directory`, `User`, `Unit` (a systemd service),
    `Artifact` (an `https://` download pinned by SHA-512, optionally unzipped) and `Package`
    (named by the template, never by a customer, interim under ADR-0009). They are Rust types
-   in `crates/ingot-render/src/primitives.rs` and `unit.rs`; nothing else reaches
+   in `crates/quartier-render/src/primitives.rs` and `unit.rs`; nothing else reaches
    cloud-config.
 2. **Paths are checked, not trusted:** absolute, normalized, no `..`, within an allow-list
    of per-application prefixes (`/etc/<app>`, `/opt/<app>`, `/var/lib/<app>`,
@@ -44,7 +44,7 @@ after XML escaping has done its job.
 
 - A new capability for a template is a new primitive, which is a code change reviewed with
   the security core, not a template edit.
-- The injection corpus in `crates/ingot-testkit` drives every string slot of every template
+- The injection corpus in `crates/quartier-testkit` drives every string slot of every template
   through the renderer and asserts the parsed output is unchanged apart from that slot.
 - Spring's own expression languages are unreachable from customer values. A legitimate value
   containing `${` (unlikely for a cluster label) is refused, and the template author must

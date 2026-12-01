@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 05: Composition (A5)
@@ -23,7 +23,7 @@ declared claims with conflict checks.
 
 - [ ] `AppInstance` names one primary template and zero or more companion templates,
       each with its own validated values
-- [ ] Composition in `ingot-render`: the union of every template's primitives, each in
+- [ ] Composition in `quartier-render`: the union of every template's primitives, each in
       its own systemd slice with the template's declared CPU and memory bounds
 - [ ] Summed sizing: the VM's size is the sum of the primary's and companions'
       requests, bounded by the template's limits

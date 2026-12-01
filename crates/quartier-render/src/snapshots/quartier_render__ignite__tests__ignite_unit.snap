@@ -1,0 +1,42 @@
+---
+source: crates/quartier-render/src/ignite.rs
+expression: "w.units[0].to_unit_file().unwrap()"
+---
+[Unit]
+Description=Apache Ignite server node (quartier)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=ignite
+Group=ignite
+ExecStart="/opt/ignite/apache-ignite-2.17.0-bin/bin/ignite.sh" "/etc/ignite/ignite.xml"
+Environment="IGNITE_HOME=/opt/ignite/apache-ignite-2.17.0-bin"
+Environment="JVM_OPTS=-Xms1024m -Xmx1024m -Djava.net.preferIPv4Stack=true"
+WorkingDirectory=/var/lib/ignite
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+ReadWritePaths=/var/lib/ignite
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,7 @@
-// Copyright (c) 2026 Erick Bourgeois, ingot
+// Copyright (c) 2026 Erick Bourgeois, quartier
 // SPDX-License-Identifier: Apache-2.0
 
-//! Arbitrary bytes, as JSON values, through `ingot_schema::validate` against a fixed
+//! Arbitrary bytes, as JSON values, through `quartier_schema::validate` against a fixed
 //! parameter set. Never panics; anything accepted keeps every string rule.
 
 #![no_main]
@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use ingot_api::{ParameterSpec, ParameterType};
-use ingot_schema::{Schema, Value};
+use quartier_api::{ParameterSpec, ParameterType};
+use quartier_schema::{Schema, Value};
 use libfuzzer_sys::fuzz_target;
 use serde_json::json;
 

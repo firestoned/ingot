@@ -1,10 +1,10 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 03: Single VM end to end (A3)
 
-**Status: in progress.** The controller path is built (`crates/ingot-controller`,
-`crates/ingot-banlieue`): template lookup, version check, validation, render, the owned
+**Status: in progress.** The controller path is built (`crates/quartier-controller`,
+`crates/quartier-banlieue`): template lookup, version check, validation, render, the owned
 user-data Secret, the Role and RoleBinding that let banlieue's controller read it, the
 owned VirtualMachine with its rendered digest (replaced by delete-then-create when the
 digest, class or image changes), a TCP probe, the connection Secret and `Ready=True`,
@@ -25,7 +25,7 @@ connection Secret.
 
 ## Tasks
 
-- [x] `ingot-banlieue`: typed client for banlieue's VirtualMachine API on `banlieue-api`
+- [x] `quartier-banlieue`: typed client for banlieue's VirtualMachine API on `banlieue-api`
       pinned by release tag; kube's major moved with it
 - [ ] Rendered user-data written to a Secret the VM references; the Secret owned by the
       AppInstance, never readable by customer RBAC (written and owned, `<instance>-userdata`;

@@ -1,0 +1,46 @@
+[package]
+name = "quartier-controller"
+description = "Reconcilers on the kube-rs runtime: AppInstance lifecycle, replacement, status"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# No doctests in this workspace: skip the rustdoc pass `cargo test` would run for none.
+[lib]
+doctest = false
+
+[[bin]]
+name = "quartier-controller"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+quartier-api.workspace = true
+quartier-schema.workspace = true
+quartier-render.workspace = true
+quartier-banlieue.workspace = true
+kube.workspace = true
+k8s-openapi.workspace = true
+# `net`: the readiness probe's TCP connect.
+tokio = { workspace = true, features = ["net"] }
+futures.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+rustls.workspace = true
+clap.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde-saphyr.workspace = true
+
+[lints]
+workspace = true

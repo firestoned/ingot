@@ -973,111 +973,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ingot-api"
-version = "0.1.0"
-dependencies = [
- "clap",
- "k8s-openapi",
- "kube",
- "schemars",
- "serde",
- "serde-saphyr",
- "serde_json",
-]
-
-[[package]]
-name = "ingot-banlieue"
-version = "0.1.0"
-dependencies = [
- "banlieue-api",
- "http",
- "http-body-util",
- "k8s-openapi",
- "kube",
- "serde_json",
- "thiserror",
- "tokio",
- "tower-test",
-]
-
-[[package]]
-name = "ingot-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "ingot-api",
- "ingot-render",
- "ingot-schema",
- "serde",
- "serde-saphyr",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "ingot-controller"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "futures",
- "hex",
- "ingot-api",
- "ingot-banlieue",
- "ingot-render",
- "ingot-schema",
- "jiff 1.0.3",
- "k8s-openapi",
- "kube",
- "rustls",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "ingot-render"
-version = "0.1.0"
-dependencies = [
- "hex",
- "ingot-api",
- "ingot-schema",
- "ingot-testkit",
- "insta",
- "proptest",
- "quick-xml",
- "serde",
- "serde-saphyr",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "ingot-schema"
-version = "0.1.0"
-dependencies = [
- "hex",
- "ingot-api",
- "ingot-testkit",
- "proptest",
- "regex",
- "serde_json",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "ingot-testkit"
-version = "0.1.0"
-
-[[package]]
 name = "insta"
 version = "1.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1722,6 +1617,111 @@ dependencies = [
  "ar_archive_writer",
  "cc",
 ]
+
+[[package]]
+name = "quartier-api"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "k8s-openapi",
+ "kube",
+ "schemars",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+]
+
+[[package]]
+name = "quartier-banlieue"
+version = "0.1.0"
+dependencies = [
+ "banlieue-api",
+ "http",
+ "http-body-util",
+ "k8s-openapi",
+ "kube",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tower-test",
+]
+
+[[package]]
+name = "quartier-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "quartier-api",
+ "quartier-render",
+ "quartier-schema",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "quartier-controller"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "futures",
+ "hex",
+ "jiff 1.0.3",
+ "k8s-openapi",
+ "kube",
+ "quartier-api",
+ "quartier-banlieue",
+ "quartier-render",
+ "quartier-schema",
+ "rustls",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "quartier-render"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "insta",
+ "proptest",
+ "quartier-api",
+ "quartier-schema",
+ "quartier-testkit",
+ "quick-xml",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "quartier-schema"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "proptest",
+ "quartier-api",
+ "quartier-testkit",
+ "regex",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "quartier-testkit"
+version = "0.1.0"
 
 [[package]]
 name = "quick-error"

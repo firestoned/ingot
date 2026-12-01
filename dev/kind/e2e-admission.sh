@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Roadmap 01 (A1) live: the admission half of "validate twice" (ADR-0012). With the
@@ -8,7 +8,7 @@
 #   - type-check every CEL expression against the AppInstance schema without a warning;
 #   - refuse every case in dev/examples/apache-ignite-invalid-values.json on create, with
 #     the denial the case names and without echoing the refused value (the same cases the
-#     validator refuses in crates/ingot-cli's unit tests);
+#     validator refuses in crates/quartier-cli's unit tests);
 #   - refuse an update that makes a stored instance invalid;
 #   - admit the example's own instance;
 #   - refuse a templateRef.name that is not an object name (the CRD schema).
@@ -20,7 +20,7 @@ template="examples/apache-ignite/apptemplate.yaml"
 policy="examples/apache-ignite/admission-policy.yaml"
 valid="examples/apache-ignite/appinstance.yaml"
 cases="dev/examples/apache-ignite-invalid-values.json"
-policy_name="ingot-template-apache-ignite"
+policy_name="quartier-template-apache-ignite"
 ns="default"
 
 fail() { echo "FAIL: $*"; exit 1; }
@@ -28,7 +28,7 @@ command -v jq >/dev/null || fail "jq is required"
 
 $kubectl apply -f "$template" -f "$policy"
 cleanup() {
-  $kubectl -n "$ns" delete appinstance -l test.ingot.io/suite=admission --ignore-not-found --wait=false >/dev/null || true
+  $kubectl -n "$ns" delete appinstance -l test.quartier.io/suite=admission --ignore-not-found --wait=false >/dev/null || true
   $kubectl -n "$ns" delete -f "$valid" --ignore-not-found --wait=false >/dev/null || true
   $kubectl delete -f "$policy" -f "$template" --ignore-not-found --wait=false >/dev/null || true
 }
@@ -38,8 +38,8 @@ trap cleanup EXIT
 instance() {
   jq -n --arg name "$1" --arg ns "$ns" --argjson values "$2" \
     --arg template "$(jq -r .template "$cases")" --arg version "$(jq -r .version "$cases")" '{
-      apiVersion: "ingot.io/v1alpha1", kind: "AppInstance",
-      metadata: { name: $name, namespace: $ns, labels: { "test.ingot.io/suite": "admission" } },
+      apiVersion: "quartier.io/v1alpha1", kind: "AppInstance",
+      metadata: { name: $name, namespace: $ns, labels: { "test.quartier.io/suite": "admission" } },
       spec: { templateRef: { name: $template, version: $version }, values: $values }
     }'
 }

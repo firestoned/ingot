@@ -11,49 +11,49 @@
       "unique-id": "actor-platform-author",
       "node-type": "actor",
       "name": "Platform template author",
-      "description": "The platform team: writes, reviews and versions AppTemplates and the workload builders in ingot-render, and checks them with the ingot CLI. Trusted; a template is code that becomes root on every VM built from it."
+      "description": "The platform team: writes, reviews and versions AppTemplates and the workload builders in quartier-render, and checks them with the quartier CLI. Trusted; a template is code that becomes root on every VM built from it."
     },
     {
-      "unique-id": "system-ingot",
+      "unique-id": "system-quartier",
       "node-type": "system",
-      "name": "ingot",
-      "description": "The controller and its pure security core (ADR-0002, ADR-0008): turns an AppInstance into a banlieue VirtualMachine running the vetted application its AppTemplate describes, through cloud-init user-data rendered from typed data (ADR-0004), and replaces the VM at least weekly (ADR-0005). Runs as a restricted, non-root Deployment in ingot-system.",
+      "name": "quartier",
+      "description": "The controller and its pure security core (ADR-0002, ADR-0008): turns an AppInstance into a banlieue VirtualMachine running the vetted application its AppTemplate describes, through cloud-init user-data rendered from typed data (ADR-0004), and replaces the VM at least weekly (ADR-0005). Runs as a restricted, non-root Deployment in quartier-system.",
       "metadata": {
         "status": "implemented"
       }
     },
     {
-      "unique-id": "service-ingot-controller",
+      "unique-id": "service-quartier-controller",
       "node-type": "service",
-      "name": "ingot controller",
-      "description": "crates/ingot-controller on the kube-rs runtime, deployed by deploy/base (roadmap 03). Per AppInstance: get the AppTemplate, check the pinned version, check_template, validate, render; server-side apply the owned Secret <instance>-userdata, the owned Role and RoleBinding <instance>-userdata-reader that let banlieue's controller ServiceAccount get only that Secret, and the owned banlieue VirtualMachine <instance> annotated with ingot.io/rendered-digest (deleted and recreated when the digest, class or image changes); TCP-probe the first service port; write the Secret <instance>-connection and report Ready=True, Serving. Decisions are pure functions (decide.rs); no finalizer, owner references garbage-collect everything.",
+      "name": "quartier controller",
+      "description": "crates/quartier-controller on the kube-rs runtime, deployed by deploy/base (roadmap 03). Per AppInstance: get the AppTemplate, check the pinned version, check_template, validate, render; server-side apply the owned Secret <instance>-userdata, the owned Role and RoleBinding <instance>-userdata-reader that let banlieue's controller ServiceAccount get only that Secret, and the owned banlieue VirtualMachine <instance> annotated with quartier.io/rendered-digest (deleted and recreated when the digest, class or image changes); TCP-probe the first service port; write the Secret <instance>-connection and report Ready=True, Serving. Decisions are pure functions (decide.rs); no finalizer, owner references garbage-collect everything.",
       "metadata": {
         "status": "implemented"
       }
     },
     {
-      "unique-id": "service-ingot-validator",
+      "unique-id": "service-quartier-validator",
       "node-type": "service",
-      "name": "Validator (ingot-schema)",
+      "name": "Validator (quartier-schema)",
       "description": "Pure crate, no I/O, forbid(unsafe_code) (roadmap 01): parameter types Bool, Int, Enum, String, List with bounds, anchored patterns on the linear-time regex crate (syntax that differs between Rust and RE2 refused), lengths, list sizes and locked values; check_template, validate (which alone builds a Validated) and Schema (compiled once). admission_policy generates a ValidatingAdmissionPolicy and binding in CEL per template; generated, not yet installed by the controller or deploy/. Property tests, the injection corpus and a cargo-fuzz target.",
       "metadata": {
         "status": "in-progress"
       }
     },
     {
-      "unique-id": "service-ingot-renderer",
+      "unique-id": "service-quartier-renderer",
       "node-type": "service",
-      "name": "Renderer (ingot-render)",
+      "name": "Renderer (quartier-render)",
       "description": "Pure crate, no I/O, forbid(unsafe_code) (roadmap 02): closed primitives (File, Directory, User, Unit, Artifact, Package; ADR-0010) and the Ignite workload builder produce cloud-config serialized by serde-saphyr and Spring XML by quick-xml (SpEL and placeholder openers refused); file contents base64 in write_files, runcmd fixed argv starting set -e, systemd units with a fixed hardening block, never root; claims and conflict checks; no string-template engine (ADR-0004). Golden snapshots and the injection corpus through every string slot.",
       "metadata": {
         "status": "in-progress"
       }
     },
     {
-      "unique-id": "service-ingot-cli",
+      "unique-id": "service-quartier-cli",
       "node-type": "service",
-      "name": "ingot CLI",
-      "description": "crates/ingot-cli: template lint <apptemplate.yaml> and template render <apptemplate.yaml> [--values <appinstance.yaml>] --dry-run for authors, sharing the validator and renderer with the controller and never contacting a cluster; template publish (signed OCI artifacts) is roadmap 13 and exits non-zero until then.",
+      "name": "quartier CLI",
+      "description": "crates/quartier-cli: template lint <apptemplate.yaml> and template render <apptemplate.yaml> [--values <appinstance.yaml>] --dry-run for authors, sharing the validator and renderer with the controller and never contacting a cluster; template publish (signed OCI artifacts) is roadmap 13 and exits non-zero until then.",
       "metadata": {
         "status": "implemented"
       }
@@ -62,7 +62,7 @@
       "unique-id": "data-asset-apptemplate",
       "node-type": "data-asset",
       "name": "AppTemplate",
-      "description": "Cluster-scoped, platform-authored, versioned CRD (ingot.io/v1alpha1, crates/ingot-api/src/template.rs): parameters, workload kind with digest-pinned artifacts and packages (ADR-0009), state class, banlieue machine class and image. Trusted (ADR-0003).",
+      "description": "Cluster-scoped, platform-authored, versioned CRD (quartier.io/v1alpha1, crates/quartier-api/src/template.rs): parameters, workload kind with digest-pinned artifacts and packages (ADR-0009), state class, banlieue machine class and image. Trusted (ADR-0003).",
       "metadata": {
         "status": "implemented"
       }
@@ -71,7 +71,7 @@
       "unique-id": "data-asset-appinstance",
       "node-type": "data-asset",
       "name": "AppInstance",
-      "description": "Namespaced customer CRD (ingot.io/v1alpha1, crates/ingot-api/src/instance.rs): a template name, an exact version and values for its parameters, nothing else. Untrusted data. Status: observed generation, VM name, address, connection Secret, rendered digest, conditions.",
+      "description": "Namespaced customer CRD (quartier.io/v1alpha1, crates/quartier-api/src/instance.rs): a template name, an exact version and values for its parameters, nothing else. Untrusted data. Status: observed generation, VM name, address, connection Secret, rendered digest, conditions.",
       "metadata": {
         "status": "implemented"
       }
@@ -80,7 +80,7 @@
       "unique-id": "data-asset-admission-policy",
       "node-type": "data-asset",
       "name": "Admission policy",
-      "description": "The ValidatingAdmissionPolicy and binding ingot-template-<template> (admissionregistration.k8s.io/v1), generated from a template's parameters by ingot template policy (crates/ingot-schema/src/admission.rs) and applied with the template by its author or admin (ADR-0012). Fails closed and denies; messages name the parameter and rule, never the value. Both objects carry ingot.io/policy-digest, which the controller compares with its own generation.",
+      "description": "The ValidatingAdmissionPolicy and binding quartier-template-<template> (admissionregistration.k8s.io/v1), generated from a template's parameters by quartier template policy (crates/quartier-schema/src/admission.rs) and applied with the template by its author or admin (ADR-0012). Fails closed and denies; messages name the parameter and rule, never the value. Both objects carry quartier.io/policy-digest, which the controller compares with its own generation.",
       "metadata": {
         "status": "implemented"
       }
@@ -89,7 +89,7 @@
       "unique-id": "data-asset-user-data-secret",
       "node-type": "data-asset",
       "name": "User-data Secret",
-      "description": "The Secret <instance>-userdata (key userdata) in the instance's namespace: the rendered cloud-config, written by the controller on every reconcile and read by banlieue through the VirtualMachine's secretRef, which banlieue's controller may get through the per-instance reader Role. Root code on first boot; its SHA-256 is on the VM's ingot.io/rendered-digest annotation and the instance's status. A customer who can write Secrets in that namespace could alter it before banlieue reads it (accepted risk in the threat model).",
+      "description": "The Secret <instance>-userdata (key userdata) in the instance's namespace: the rendered cloud-config, written by the controller on every reconcile and read by banlieue through the VirtualMachine's secretRef, which banlieue's controller may get through the per-instance reader Role. Root code on first boot; its SHA-256 is on the VM's quartier.io/rendered-digest annotation and the instance's status. A customer who can write Secrets in that namespace could alter it before banlieue reads it (accepted risk in the threat model).",
       "metadata": {
         "status": "implemented"
       }
@@ -107,13 +107,13 @@
       "unique-id": "service-kubernetes-api",
       "node-type": "service",
       "name": "Kubernetes API",
-      "description": "The only transport between ingot, banlieue and customers: CRDs, Secrets, RBAC and admission."
+      "description": "The only transport between quartier, banlieue and customers: CRDs, Secrets, RBAC and admission."
     },
     {
       "unique-id": "system-banlieue",
       "node-type": "system",
       "name": "banlieue",
-      "description": "The generic VM controller (separate project). ingot is a one-way client of its VirtualMachine API through ingot-banlieue (ADR-0002); banlieue learns nothing about applications."
+      "description": "The generic VM controller (separate project). quartier is a one-way client of its VirtualMachine API through quartier-banlieue (ADR-0002); banlieue learns nothing about applications."
     },
     {
       "unique-id": "system-app-vm",
@@ -134,7 +134,7 @@
       "unique-id": "service-openbao",
       "node-type": "service",
       "name": "OpenBao SSH CA",
-      "description": "Signs short-lived SSH certificates for login users from OIDC groups; the controller's token is limited by policy to ssh/roles/ingot-* (roadmap 10, ADR-0006).",
+      "description": "Signs short-lived SSH certificates for login users from OIDC groups; the controller's token is limited by policy to ssh/roles/quartier-* (roadmap 10, ADR-0006).",
       "metadata": {
         "status": "planned"
       }
@@ -178,16 +178,16 @@
   ],
   "relationships": [
     {
-      "unique-id": "rel-ingot-composition",
-      "description": "ingot is the controller with its pure security core and the CLI that shares it, and the two CRDs that are its API.",
+      "unique-id": "rel-quartier-composition",
+      "description": "quartier is the controller with its pure security core and the CLI that shares it, and the two CRDs that are its API.",
       "relationship-type": {
         "composed-of": {
-          "container": "system-ingot",
+          "container": "system-quartier",
           "nodes": [
-            "service-ingot-controller",
-            "service-ingot-validator",
-            "service-ingot-renderer",
-            "service-ingot-cli",
+            "service-quartier-controller",
+            "service-quartier-validator",
+            "service-quartier-renderer",
+            "service-quartier-cli",
             "data-asset-apptemplate",
             "data-asset-appinstance"
           ]
@@ -222,14 +222,14 @@
     },
     {
       "unique-id": "rel-author-apptemplate",
-      "description": "The platform author writes an AppTemplate, checks it with ingot template lint and render --dry-run, generates its admission policy with ingot template policy, and applies both (ADR-0012).",
+      "description": "The platform author writes an AppTemplate, checks it with quartier template lint and render --dry-run, generates its admission policy with quartier template policy, and applies both (ADR-0012).",
       "relationship-type": {
         "interacts": {
           "actor": "actor-platform-author",
           "nodes": [
             "data-asset-apptemplate",
             "data-asset-admission-policy",
-            "service-ingot-cli"
+            "service-quartier-cli"
           ]
         }
       }
@@ -248,11 +248,11 @@
     },
     {
       "unique-id": "rel-controller-kube-api",
-      "description": "The controller watches AppInstances, AppTemplates, the ingot admission policies and bindings, and the VMs and Secrets it labels, patches instance status, writes Events, and applies the user-data Secret, its reader Role and RoleBinding, the VirtualMachine and the connection Secret as its ServiceAccount (deploy/base/rbac.yaml: Secrets, Roles and RoleBindings cluster-wide until the roadmap 06 RBAC split; admission policies read-only, ADR-0012).",
+      "description": "The controller watches AppInstances, AppTemplates, the quartier admission policies and bindings, and the VMs and Secrets it labels, patches instance status, writes Events, and applies the user-data Secret, its reader Role and RoleBinding, the VirtualMachine and the connection Secret as its ServiceAccount (deploy/base/rbac.yaml: Secrets, Roles and RoleBindings cluster-wide until the roadmap 06 RBAC split; admission policies read-only, ADR-0012).",
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "service-kubernetes-api"
@@ -267,7 +267,7 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "data-asset-admission-policy"
@@ -281,10 +281,10 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
-            "node": "service-ingot-validator"
+            "node": "service-quartier-validator"
           }
         }
       }
@@ -295,10 +295,10 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
-            "node": "service-ingot-renderer"
+            "node": "service-quartier-renderer"
           }
         }
       }
@@ -309,10 +309,10 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-cli"
+            "node": "service-quartier-cli"
           },
           "destination": {
-            "node": "service-ingot-validator"
+            "node": "service-quartier-validator"
           }
         }
       }
@@ -323,10 +323,10 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-cli"
+            "node": "service-quartier-cli"
           },
           "destination": {
-            "node": "service-ingot-renderer"
+            "node": "service-quartier-renderer"
           }
         }
       }
@@ -337,7 +337,7 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "data-asset-user-data-secret"
@@ -365,7 +365,7 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "data-asset-connection-secret"
@@ -435,7 +435,7 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "system-app-vm"
@@ -446,11 +446,11 @@
     },
     {
       "unique-id": "rel-controller-openbao",
-      "description": "Planned (roadmap 10): per-tenant SSH roles under ssh/roles/ingot-* only.",
+      "description": "Planned (roadmap 10): per-tenant SSH roles under ssh/roles/quartier-* only.",
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "service-openbao"
@@ -509,7 +509,7 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "service-ingot-controller"
+            "node": "service-quartier-controller"
           },
           "destination": {
             "node": "service-template-registry"
@@ -594,8 +594,8 @@
     }
   ],
   "metadata": {
-    "project": "ingot, vetted applications on banlieue VMs",
-    "repository": "https://github.com/firestoned/ingot",
+    "project": "quartier, vetted applications on banlieue VMs",
+    "repository": "https://github.com/firestoned/quartier",
     "license": "Apache-2.0",
     "calm-schema-version": "1.2",
     "phase": "Roadmap 00 (A0) foundations done. The validator (roadmap 01) and renderer (roadmap 02) are implemented for the first template, Apache Ignite 2.17 on one node (roadmap 15); the controller builds the VM through banlieue (roadmap 03), proven end to end on the lab hypervisor. The generated admission policy is installed with its template and checked by the controller (ADR-0012)."

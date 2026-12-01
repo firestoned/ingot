@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Threat Modeling
@@ -24,7 +24,7 @@
    Findings go through GitHub private vulnerability reporting (see `SECURITY.md`).
 6. No real infrastructure identifiers (`rules/no-real-infrastructure.md`).
 
-## The boundaries ingot always has
+## The boundaries quartier always has
 
 The pass walks these every time, whatever the ADR was about:
 
@@ -41,7 +41,7 @@ The pass walks these every time, whatever the ADR was about:
 - **Inside the guest**: the login accounts (observer, operator), locked files,
   companions, local privilege escalation.
 - **Controller to SPIRE and OpenBao** (roadmaps 09 and 10): the bootstrap token, the
-  controller's OpenBao policy limited to `ssh/roles/ingot-*`.
+  controller's OpenBao policy limited to `ssh/roles/quartier-*`.
 
 ## Trigger questions
 

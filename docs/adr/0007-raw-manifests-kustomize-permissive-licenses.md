@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0007: Deployment by raw manifests and kustomize, permissive licenses only
@@ -7,9 +7,9 @@
 
 ## Context
 
-ingot is deployed beside banlieue and mediatore, which ship raw Kubernetes manifests composed
+quartier is deployed beside banlieue and mediatore, which ship raw Kubernetes manifests composed
 with kustomize. A Helm chart would add a templating layer over YAML (the thing ADR-0004 rejects
-for the VM) and a second way to install. ingot is also distributed to organisations whose
+for the VM) and a second way to install. quartier is also distributed to organisations whose
 policies forbid copyleft and source-available licenses in shipped software.
 
 ## Decision
@@ -27,7 +27,7 @@ policies forbid copyleft and source-available licenses in shipped software.
 
 ## Consequences
 
-- Installing ingot is `kubectl apply -k`; nothing renders in the cluster but kustomize.
+- Installing quartier is `kubectl apply -k`; nothing renders in the cluster but kustomize.
 - A useful crate under a disallowed license is not used; the alternative is written or found.
 - Templates record the license of the application they install (`spec.license`), and a
   commercial edition is reviewed before an image is built (roadmap 17).

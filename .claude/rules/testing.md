@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Testing Standards
@@ -21,24 +21,24 @@ The task is not complete until all four pass. Clippy warnings are fixed, not all
 unless the allow carries a one-line justification. A change to a CRD type also runs
 `make crds` and commits the result (CI fails on drift).
 
-## Test placement (ingot convention)
+## Test placement (quartier convention)
 
 - **Unit tests:** embedded `#[cfg(test)] mod tests` at the bottom of the source file.
 - **Crate-level tests** (property tests, golden snapshots, the injection corpus run
   against a crate's public API): `crates/<crate>/tests/*.rs`.
-- **Test-only helpers, fixtures and the corpus** live in `ingot-testkit`, which must
-  never become a dependency of a shipped binary (`ingot-controller`, `ingot`).
+- **Test-only helpers, fixtures and the corpus** live in `quartier-testkit`, which must
+  never become a dependency of a shipped binary (`quartier-controller`, `quartier`).
 - **Live suites** (kind): scripts under `dev/kind/`, each behind a `make kind-e2e-*`
   target that `make kind-e2e` aggregates.
 
 ## The security core is tested hardest
 
-`ingot-schema` (the validator) and `ingot-render` (the closed primitives and every
+`quartier-schema` (the validator) and `quartier-render` (the closed primitives and every
 serializer) are where a customer value could become code. They are pure (no I/O, no
 clock, no network, `#![forbid(unsafe_code)]`) precisely so they can be tested without
 a cluster:
 
-1. **The injection corpus runs on every change.** `ingot-testkit` holds a corpus of
+1. **The injection corpus runs on every change.** `quartier-testkit` holds a corpus of
    hostile values (shell metacharacters, YAML tricks such as anchors, tags, document
    markers and multi-line scalars, XML tricks such as entities, CDATA and comment
    breakouts, cloud-config directives, path traversal, NUL and control bytes, Unicode
@@ -48,7 +48,7 @@ a cluster:
 2. **The corpus grows when a new trick is found.** A bug, a review finding or a
    published technique that the corpus did not cover becomes a corpus entry in the same
    change as the fix, and the entry is proven to fail without the fix.
-3. **Property tests (proptest) on ingot-schema and ingot-render**: arbitrary values
+3. **Property tests (proptest) on quartier-schema and quartier-render**: arbitrary values
    never panic the validator, a value the validator accepts always renders, rendering is
    deterministic, and parse(render(x)) recovers x for every serializer.
 4. **Fuzzing (cargo-fuzz) on the validator and the renderer**: targets live beside each
@@ -87,8 +87,8 @@ a cluster:
   merge**, and state the result in the report and the PR (`PASS`, the AppInstance, the
   template version, the time to `Ready`).
 
-What counts as the controller's VM path: `ingot-banlieue`; anything in
-`ingot-controller` that creates, replaces or deletes a VirtualMachine, its disks or its
+What counts as the controller's VM path: `quartier-banlieue`; anything in
+`quartier-controller` that creates, replaces or deletes a VirtualMachine, its disks or its
 user-data Secret, or that sets `Ready`; the renderer's cloud-config output; and the
 interim first-boot install path (until roadmap 08, B2, ships images).
 

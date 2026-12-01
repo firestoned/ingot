@@ -1,12 +1,12 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 01: Schema and validation (A1)
 
 **Status: in progress; exit criterion met 2026-11-30.** The parameter types, the validator
 (`check_template`, `validate`, `Schema`), its property tests, the injection corpus and a
-cargo-fuzz target are done (`crates/ingot-schema`, `fuzz/`, `make fuzz`). The admission
-policy is installed with its template (ADR-0012): `ingot template policy` prints it, the
+cargo-fuzz target are done (`crates/quartier-schema`, `fuzz/`, `make fuzz`). The admission
+policy is installed with its template (ADR-0012): `quartier template policy` prints it, the
 controller refuses to build until it is installed and current, and the kind tier proves
 every shared invalid case refused by both (`make kind-e2e-admission`). Pattern syntax that
 differs between Rust's `regex` and RE2 (`\d`, `\w`, `\s`, `\b`, the `x` flag) is refused,
@@ -28,16 +28,16 @@ the injection corpus exists, because it is the regression suite for every later 
 
 ## Tasks
 
-- [x] Parameter types in `ingot-schema`: `bool`, `int` (bounds), `enum`, pattern
+- [x] Parameter types in `quartier-schema`: `bool`, `int` (bounds), `enum`, pattern
       `string` (RE2 syntax, linear time, length bound), bounded `list` (item type, max
       length), `locked` (a template value the instance cannot set)
-- [x] The template's parameter schema in `AppTemplate` (`ingot-api`), the values in
+- [x] The template's parameter schema in `AppTemplate` (`quartier-api`), the values in
       `AppInstance`; unknown keys rejected, never ignored
 - [x] Validator: pure (no I/O, `#![forbid(unsafe_code)]`), returns every violation with
       the parameter's path, never a partial accept
 - [x] Generated CEL admission policy (`ValidatingAdmissionPolicy` and binding) per
       template version, from the same schema the validator reads
-      (`crates/ingot-schema/src/admission.rs`)
+      (`crates/quartier-schema/src/admission.rs`)
 - [x] The admission policy installed for each template, so invalid values are refused at
       admission: installed with the template, checked (never written) by the controller
       (ADR-0012)
@@ -51,7 +51,7 @@ the injection corpus exists, because it is the regression suite for every later 
 - [x] Fuzzing (cargo-fuzz) on the validator (`make fuzz`): one target, `validate`, with a
       parameter of every type in one set rather than a target per type; it ran 156k inputs
       in 60 seconds clean. Not in CI yet
-- [x] The first injection corpus entries in `ingot-testkit` run against the validator
+- [x] The first injection corpus entries in `quartier-testkit` run against the validator
 - [ ] ADR for the parameter vocabulary; threat-model pass
 
 ## Dependencies

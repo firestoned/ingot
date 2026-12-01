@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0011: The controller's VM path, and the RBAC it needs
@@ -12,14 +12,14 @@ Roadmap 03 (A3) takes one `AppInstance` to one serving VM through banlieue's
 Secret or ConfigMap in the VM's namespace, and its admission policy
 `banlieue-virtualmachine-userdata-authorization` refuses any write to a `VirtualMachine`,
 banlieue's own controller's included, unless the writer may `get` the object the VM names.
-Roadmap 07 (B1) is where banlieue's contract is meant to change; ingot has to work with the
+Roadmap 07 (B1) is where banlieue's contract is meant to change; quartier has to work with the
 contract as it is.
 
 ## Decision
 
 1. **Order of a reconcile:** fetch the `AppTemplate`, refuse a version mismatch, check the
    template, validate the values, render; then server-side apply (field manager
-   `ingot-controller`) the Secret `<instance>-userdata`, the Role and RoleBinding
+   `quartier-controller`) the Secret `<instance>-userdata`, the Role and RoleBinding
    `<instance>-userdata-reader`, and the `VirtualMachine` `<instance>`, in that order. Every
    object carries a controller owner reference to the instance, so deletion is garbage
    collection and the controller holds no finalizer. The Secret, Role and RoleBinding also carry a plain
@@ -30,7 +30,7 @@ contract as it is.
    `resourceNames: [<instance>-userdata]` only, bound to banlieue's controller
    ServiceAccount (`--banlieue-controller-sa`, default `banlieue-system/banlieue-controller`).
 3. **A change is a replacement:** the VM carries the SHA-256 of its user-data in the
-   annotation `ingot.io/rendered-digest`. A different digest, class or image deletes the VM
+   annotation `quartier.io/rendered-digest`. A different digest, class or image deletes the VM
    and creates a new one once the old is gone. Rolling and surge replacement, and the
    readiness gate that keeps the old VM serving, are roadmap 04.
 4. **Ready means serving:** `Ready=True` (`Serving`) only after the VM reports an address and
@@ -57,5 +57,5 @@ contract as it is.
 - On the lab cluster's bridged network, banlieue's Cloud Hypervisor provider learns a
   guest's address from the host's ARP table, which a bridged guest may never populate, so
   an instance can sit at `WaitingForAddress`. That is banlieue's readable-address item in
-  roadmap 07 (B1); ingot reports the state honestly and waits.
+  roadmap 07 (B1); quartier reports the state honestly and waits.
 - A replacement today means downtime and, for a `Stateless` template, an empty node.

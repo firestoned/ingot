@@ -1,17 +1,17 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Apache Ignite 2.17, one server node, state on the VM's disk (roadmap 15, C2).
 #
 # Platform-authored and trusted (ADR-0003): the parameters below are the only values a
-# customer may set. The renderer's Ignite builder (crates/ingot-render/src/ignite.rs)
+# customer may set. The renderer's Ignite builder (crates/quartier-render/src/ignite.rs)
 # turns them into Spring XML and a systemd unit; nothing here is a script or a template
 # string. Java and the tools the interim first-boot install needs come from `packages`,
 # and the distribution zip is pinned by SHA-512 (ADR-0009).
 #
 # machine.className and machine.imageName are placeholders; a deployment overlay sets the
 # real banlieue VMClass and VMImage names.
-apiVersion: ingot.io/v1alpha1
+apiVersion: quartier.io/v1alpha1
 kind: AppTemplate
 metadata:
   name: apache-ignite

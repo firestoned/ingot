@@ -1,10 +1,10 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 
 # cargo-fuzz targets for the security core (roadmap 01, A1). Not a member of the main
 # workspace: it needs nightly and libFuzzer. Run with `cargo +nightly fuzz run validate`.
 [package]
-name = "ingot-fuzz"
+name = "quartier-fuzz"
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -16,8 +16,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 serde_json = "1"
-ingot-api = { path = "../crates/ingot-api" }
-ingot-schema = { path = "../crates/ingot-schema" }
+quartier-api = { path = "../crates/quartier-api" }
+quartier-schema = { path = "../crates/quartier-schema" }
 
 # Its own workspace, so the main one never builds it.
 [workspace]

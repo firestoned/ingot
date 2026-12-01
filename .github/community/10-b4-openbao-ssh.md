@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 10: OpenBao SSH (B4)
@@ -23,7 +23,7 @@ break-glass. Recovery is a rebuild.
 ## Tasks
 
 - [ ] OpenBao SSH CA mount and its trust in the image (`TrustedUserCAKeys`)
-- [ ] Per-tenant roles and policies created by the controller under `ssh/roles/ingot-*`
+- [ ] Per-tenant roles and policies created by the controller under `ssh/roles/quartier-*`
       only; the controller's OpenBao token is limited by policy to those paths and their
       matching policies, so a controller bug cannot create arbitrary roles
 - [ ] OIDC group mapping to the observer and operator roles

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Roadmaps
@@ -9,11 +9,11 @@ the same commit that changes a roadmap item's state.
 
 ## Scope and principles
 
-ingot turns a typed customer request into a VM that runs a vetted application and is
+quartier turns a typed customer request into a VM that runs a vetted application and is
 rebuilt weekly, with no customer-written cloud-config anywhere in the path. It is a
 separate Rust controller that creates VMs through banlieue.
 
-- **One-way dependency.** ingot is a client of banlieue's VirtualMachine API; banlieue
+- **One-way dependency.** quartier is a client of banlieue's VirtualMachine API; banlieue
   stays generic and never learns about apps.
 - **Trusted template, untrusted instance.** An AppTemplate is platform-authored,
   versioned code; an AppInstance is customer data, validated against the template's

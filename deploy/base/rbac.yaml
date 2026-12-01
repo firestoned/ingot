@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # What the controller may do, and nothing more. Roadmap 03 (A3): it reads AppTemplates,
@@ -11,19 +11,19 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: ingot-controller
-  labels: { app.kubernetes.io/name: ingot }
+  name: quartier-controller
+  labels: { app.kubernetes.io/name: quartier }
 rules:
-  - apiGroups: ["ingot.io"]
+  - apiGroups: ["quartier.io"]
     resources: ["apptemplates", "appinstances"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: ["ingot.io"]
+  - apiGroups: ["quartier.io"]
     resources: ["appinstances/status"]
     verbs: ["get", "patch", "update"]
   # Setting blockOwnerDeletion on an owner reference to an AppInstance needs update on its
   # finalizers subresource where the OwnerReferencesPermissionEnforcement admission
   # plugin is on. Nothing else: the controller never sets a finalizer.
-  - apiGroups: ["ingot.io"]
+  - apiGroups: ["quartier.io"]
     resources: ["appinstances/finalizers"]
     verbs: ["update"]
   # One VM per instance, server-side applied; deleted to replace it.
@@ -33,7 +33,7 @@ rules:
   # RISK: Secrets in every namespace. The controller writes `<instance>-userdata` and
   # `<instance>-connection` beside each instance, wherever customers create them, so a
   # namespaced Role does not fit yet; its watch is filtered to
-  # app.kubernetes.io/managed-by=ingot, but the grant is not, and a compromised controller
+  # app.kubernetes.io/managed-by=quartier, but the grant is not, and a compromised controller
   # could read any Secret in the cluster. Roadmap 06 (A6) narrows it: a Role per tenant
   # namespace bound as that namespace opts in.
   - apiGroups: [""]
@@ -50,7 +50,7 @@ rules:
     verbs: ["get", "list", "watch", "create", "patch", "delete"]
   # Read only: each template's admission policy and binding, installed with the template,
   # are checked before an instance is built (ADR-0012). Never written: RBAC cannot narrow
-  # writes to ingot's own policies, and a controller that could write them could delete
+  # writes to quartier's own policies, and a controller that could write them could delete
   # any admission policy in the cluster.
   - apiGroups: ["admissionregistration.k8s.io"]
     resources: ["validatingadmissionpolicies", "validatingadmissionpolicybindings"]
@@ -63,13 +63,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: ingot-controller
-  labels: { app.kubernetes.io/name: ingot }
+  name: quartier-controller
+  labels: { app.kubernetes.io/name: quartier }
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: ingot-controller
+  name: quartier-controller
 subjects:
   - kind: ServiceAccount
-    name: ingot-controller
-    namespace: ingot-system
+    name: quartier-controller
+    namespace: quartier-system

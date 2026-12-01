@@ -1,10 +1,10 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Templates and instances
 
-The two resources of the `ingot.io` API, field by field. Both are served as `v1alpha1` and
-their CRDs are generated from the Rust types in `crates/ingot-api` (`make crds`); this page
+The two resources of the `quartier.io` API, field by field. Both are served as `v1alpha1` and
+their CRDs are generated from the Rust types in `crates/quartier-api` (`make crds`); this page
 describes those types, and the CRD is the authority when they differ.
 
 | | `AppTemplate` | `AppInstance` |
@@ -13,7 +13,7 @@ describes those types, and the CRD is the authority when they differ.
 | Written by | The platform team | A customer |
 | Trust | Trusted code, reviewed and versioned | Untrusted data |
 | Short name | `atpl` | `app` |
-| Source | `crates/ingot-api/src/template.rs` | `crates/ingot-api/src/instance.rs` |
+| Source | `crates/quartier-api/src/template.rs` | `crates/quartier-api/src/instance.rs` |
 
 Why the split, and why the vocabulary is closed:
 [ADR-0003](../adr/0003-trusted-template-untrusted-instance-closed-vocabulary.md).
@@ -24,7 +24,7 @@ The vetted Apache Ignite template, `examples/apache-ignite/apptemplate.yaml`, as
 (its license header and opening comment left out):
 
 ```yaml
-apiVersion: ingot.io/v1alpha1
+apiVersion: quartier.io/v1alpha1
 kind: AppTemplate
 metadata:
   name: apache-ignite
@@ -93,11 +93,11 @@ the banlieue `VMClass` and `VMImage` their cluster has. `stateClass` is `Statele
 because the node's state lives on the VM's own disk, so a rebuild starts empty; it becomes
 `VolumeBacked` once retained data disks land (roadmap 04).
 
-What the Ignite builder (`crates/ingot-render/src/ignite.rs`) makes of it:
+What the Ignite builder (`crates/quartier-render/src/ignite.rs`) makes of it:
 
 | Parameter | Lands in |
 | --- | --- |
-| `clusterName` | A user attribute `ingot.io/cluster-name` in `/etc/ignite/ignite.xml`, written by quick-xml; a value holding `#{` or `${` (Spring expression and placeholder openers) is refused ([ADR-0010](../adr/0010-closed-primitives-and-settings-file-refusals.md)) |
+| `clusterName` | A user attribute `quartier.io/cluster-name` in `/etc/ignite/ignite.xml`, written by quick-xml; a value holding `#{` or `${` (Spring expression and placeholder openers) is refused ([ADR-0010](../adr/0010-closed-primitives-and-settings-file-refusals.md)) |
 | `heapMiB` | `-Xms` and `-Xmx` in the `JVM_OPTS` environment of `ignite.service` |
 | `dataRegionMiB` | The default data region's `maxSize`, in bytes |
 | `persistence` | The default data region's `persistenceEnabled`; when on, the renderer also installs `ignite-activate.service` (below) |
@@ -123,7 +123,7 @@ own thin client port on loopback, retrying until the node answers. Both units ru
 ### Parameters
 
 A parameter is flat (one struct, not one variant per type) so the CRD schema stays structural;
-`ingot-schema` refuses a parameter whose fields do not fit its `type`.
+`quartier-schema` refuses a parameter whose fields do not fit its `type`.
 
 | Field | Applies to | Meaning |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ too, since the default could never apply. A `String` with no `maxLength`, or a `
 `maxItems`, is refused: there is no unbounded customer input. A field that does not fit the
 type (`pattern` on an `Int`, say) is refused rather than ignored, and every string value, whatever
 its pattern, is refused if it holds a control character, a line or paragraph separator, or a
-bidirectional override (`crates/ingot-schema/src/rules.rs`).
+bidirectional override (`crates/quartier-schema/src/rules.rs`).
 
 `check_template` reports every problem it finds, each naming the parameter and the rule, and
 never the value.
@@ -155,7 +155,7 @@ never the value.
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | The workload builder in `ingot-render`, from a closed set. Today: `Ignite` (Apache Ignite 2.x, one server node, roadmap 15; `crates/ingot-render/src/ignite.rs`). A new kind is Rust code, not a template field |
+| `kind` | The workload builder in `quartier-render`, from a closed set. Today: `Ignite` (Apache Ignite 2.x, one server node, roadmap 15; `crates/quartier-render/src/ignite.rs`). A new kind is Rust code, not a template field |
 | `artifacts[]` | Downloads the workload needs: `name` (what the builder refers to, for Ignite `distribution`), `url` (`https://` only), `sha512` (lowercase hex). Fetched with `curl` restricted to https and checked with `sha512sum --check` before use; `runcmd` starts with `set -e`, so a mismatch stops the boot |
 | `packages[]` | Distribution packages installed at first boot. Platform-chosen, never customer-settable |
 
@@ -177,7 +177,7 @@ a bounded parameter the template maps to one of its classes).
 The example instance, `examples/apache-ignite/appinstance.yaml`:
 
 ```yaml
-apiVersion: ingot.io/v1alpha1
+apiVersion: quartier.io/v1alpha1
 kind: AppInstance
 metadata:
   name: orders-cache
@@ -198,7 +198,7 @@ spec:
 | --- | --- |
 | `templateRef.name` | The `AppTemplate`'s name |
 | `templateRef.version` | The template version, exactly as its `spec.version` states it |
-| `values` | Values for the template's parameters, by name. Any JSON value is stored as sent; the controller validates it on every reconcile, and the template's admission policy (`ingot template policy`, installed with the template, ADR-0012) refuses an invalid value at the API server before it is stored |
+| `values` | Values for the template's parameters, by name. Any JSON value is stored as sent; the controller validates it on every reconcile, and the template's admission policy (`quartier template policy`, installed with the template, ADR-0012) refuses an invalid value at the API server before it is stored |
 
 There is no other field. An instance cannot name packages, files, images, machine classes,
 cloud-config or commands; all of that is the template's. In the example, `thinClientPort` is

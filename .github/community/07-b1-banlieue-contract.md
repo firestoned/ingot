@@ -1,10 +1,10 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 07: banlieue contract (B1)
 
 **Status: not started.** The work lands in banlieue (`firestoned/banlieue`); this doc
-tracks what ingot needs from it.
+tracks what quartier needs from it.
 
 ## Scope
 
@@ -13,12 +13,12 @@ to force re-provision, readable status and address, snapshot support.
 
 **Size:** M (3 to 4 weeks, one engineer working focused).
 
-banlieue stays generic and never learns about apps: ingot is a client of its
-VirtualMachine API and nothing in banlieue names ingot.
+banlieue stays generic and never learns about apps: quartier is a client of its
+VirtualMachine API and nothing in banlieue names quartier.
 
 ## Exit criteria
 
-> Ingot's A3 and A4 integration tests pass against banlieue with no Ingot-specific code in banlieue
+> Quartier's A3 and A4 integration tests pass against banlieue with no Quartier-specific code in banlieue
 
 ## Tasks
 
@@ -30,11 +30,11 @@ VirtualMachine API and nothing in banlieue names ingot.
 - [ ] Each change through banlieue's own ADD cycle (ADR, CALM, tests) in banlieue
 - [ ] A banlieue release tag carrying all of it; `banlieue-api` pinned to it here, kube's
       major moved in the same commit
-- [ ] ingot's roadmap 03 and roadmap 04 integration tests green against that release
+- [ ] quartier's roadmap 03 and roadmap 04 integration tests green against that release
 
 ## Dependencies
 
-None in ingot. Starts first, together with roadmap 00 and roadmap 01: the banlieue disk
+None in quartier. Starts first, together with roadmap 00 and roadmap 01: the banlieue disk
 work is one of the two longest-lead items. Gates roadmap 03 (A3) and roadmap 04 (A4).
 On the critical path 07 → 03 → 04 → 16.
 

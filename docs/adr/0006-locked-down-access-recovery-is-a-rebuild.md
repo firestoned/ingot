@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0006: Locked-down access, recovery is a rebuild
@@ -28,8 +28,8 @@ Access to a VM is read-mostly, short-lived and auditable, and nothing on it is a
 
 - A VM that fails first boot cannot be debugged by logging in as root; its boot status is
   reported through the telemetry gateway as a condition on the `AppInstance` (roadmap 11).
-- The controller's OpenBao token is limited by policy to the `ssh/roles/ingot-*` paths and their
+- The controller's OpenBao token is limited by policy to the `ssh/roles/quartier-*` paths and their
   matching policies, so a controller bug cannot create arbitrary roles.
 - Every login is in OpenBao's and sshd's audit logs, retained as compliance evidence
   (roadmap 12).
-- Until roadmap 10 lands, ingot's VMs have no interactive access at all.
+- Until roadmap 10 lands, quartier's VMs have no interactive access at all.

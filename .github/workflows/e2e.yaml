@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # End-to-end verification of the controller against a real API server: the CRDs
@@ -18,7 +18,7 @@
 # splits into shards as mediatore's did: a matrix over KIND_E2E_SUITES on the same dist/.
 #
 # `generated` checks that the committed generated files are fresh: the CRDs under
-# deploy/base/crds are what `make crds` renders from ingot-api, and deploy/base and the
+# deploy/base/crds are what `make crds` renders from quartier-api, and deploy/base and the
 # kind overlay still build with kustomize (`make manifests`).
 #
 # Not here: the lab hypervisor tier. A3 and later (roadmap 03 onwards) are proven end to
@@ -83,7 +83,7 @@ jobs:
         with:
           key: crdgen
 
-      # The CRDs are rendered from ingot-api's types and never hand-edited: a type change
+      # The CRDs are rendered from quartier-api's types and never hand-edited: a type change
       # without `make crds` in the same commit fails here.
       - name: Render the CRDs
         run: make crds
@@ -100,7 +100,7 @@ jobs:
       - name: Rendered user-data passes cloud-init schema
         run: make cloud-init-schema
 
-  # The one compile of the live tier: dist/ingot-controller and dist/ingot, musl, release.
+  # The one compile of the live tier: dist/quartier-controller and dist/quartier, musl, release.
   kind-build:
     name: 🦀 Binaries for the live suites
     if: ${{ inputs.called || github.event.pull_request.user.login != 'dependabot[bot]' }}

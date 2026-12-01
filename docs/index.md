@@ -1,17 +1,17 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ingot
+# quartier
 
-> **ingot** (English: a bar of refined metal, cast in a mould; IPA /ˈɪŋ.ɡət/, "ING-gut")
+> **quartier** (French: *a quarter*, a neighbourhood of a town; IPA /kaʁ.tje/, "kar-TYAY")
 >
-> Vetted applications on [banlieue](https://github.com/firestoned/banlieue) VMs. ingot turns a
-> customer's typed request into a virtual machine that runs an application the platform team
-> wrote and tested, with no customer-written cloud-config anywhere in the path, and casts it
-> again from the same mould at least once a week.
+> Vetted applications on [banlieue](https://github.com/firestoned/banlieue) VMs. quartier turns
+> a customer's typed request into a virtual machine that runs an application the platform team
+> wrote and tested, with no customer-written cloud-config anywhere in the path, and rebuilds it
+> from the same template at least once a week.
 
 banlieue schedules VMs and stays generic: it boots an image with the user-data it is given and
-knows nothing about applications. ingot is the layer above it that knows applications.
+knows nothing about applications. quartier is the layer above it that knows applications.
 
 - **Template.** The platform team writes an `AppTemplate`: cluster-scoped, versioned, reviewed
   like code. It declares the parameters a customer may set and the workload it runs.
@@ -30,7 +30,7 @@ knows nothing about applications. ingot is the layer above it that knows applica
 - [Getting started](guides/getting-started.md): install the controller next to banlieue, apply
   the Apache Ignite example, read its status and its connection Secret.
 - [Authoring templates](guides/authoring-templates.md): write an `AppTemplate`, check it with
-  `ingot template lint` and see what it renders with `ingot template render --dry-run`.
+  `quartier template lint` and see what it renders with `quartier template render --dry-run`.
 - [Templates and instances](design/templates.md): the template format field by field, the
   parameter types, and what an instance may say.
 - [Design](design/index.md): the crates, what each owns, and how an `AppInstance` becomes a
@@ -47,6 +47,6 @@ knows nothing about applications. ingot is the layer above it that knows applica
 
 ## Project
 
-ingot is Apache-2.0 licensed and developed in the open at
-[firestoned/ingot](https://github.com/firestoned/ingot). The roadmap status board lives in
-[`ROADMAPS.md`](https://github.com/firestoned/ingot/blob/main/ROADMAPS.md).
+quartier is Apache-2.0 licensed and developed in the open at
+[firestoned/quartier](https://github.com/firestoned/quartier). The roadmap status board lives in
+[`ROADMAPS.md`](https://github.com/firestoned/quartier/blob/main/ROADMAPS.md).

@@ -60,6 +60,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
+        id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
@@ -76,12 +77,16 @@ jobs:
         run: poetry config virtualenvs.in-project true
 
       - name: Cache Poetry dependencies
+        # A virtualenv holds absolute paths (its scripts' shebangs, pyvenv.cfg): one restored
+        # into another checkout path or onto another Python finds its packages "installed"
+        # and its commands missing. The key carries both, so a renamed repository or a new
+        # Python patch release starts a fresh venv.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .venv
-          key: ${{ runner.os }}-poetry-${{ hashFiles('poetry.lock') }}
+          key: ${{ runner.os }}-${{ github.event.repository.name }}-py${{ steps.python.outputs.python-version }}-poetry-${{ hashFiles('poetry.lock') }}
           restore-keys: |
-            ${{ runner.os }}-poetry-
+            ${{ runner.os }}-${{ github.event.repository.name }}-py${{ steps.python.outputs.python-version }}-poetry-
 
       - name: Build documentation
         run: make docs

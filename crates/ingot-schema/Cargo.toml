@@ -16,6 +16,8 @@ doctest = false
 ingot-api.workspace = true
 serde_json.workspace = true
 regex.workspace = true
+sha2.workspace = true
+hex.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

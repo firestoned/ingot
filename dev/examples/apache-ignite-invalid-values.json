@@ -1,0 +1,20 @@
+{
+  "_comment": "Copyright (c) 2026 Erick Bourgeois, ingot. SPDX-License-Identifier: Apache-2.0. Values for examples/apache-ignite/apptemplate.yaml that both the validator (crates/ingot-cli, unit) and the installed admission policy (dev/kind/e2e-admission.sh) must refuse, each naming the same parameter (ADR-0012). `parameter` is what the validator's message names; `admission` is what the API server's denial must contain.",
+  "template": "apache-ignite",
+  "version": "2.17.0-1",
+  "cases": [
+    { "name": "heap-above-maximum", "values": { "heapMiB": 999999 }, "parameter": "heapMiB", "admission": "parameter heapMiB: at most 16384" },
+    { "name": "heap-below-minimum", "values": { "heapMiB": 1 }, "parameter": "heapMiB", "admission": "parameter heapMiB: at least 512" },
+    { "name": "heap-as-string", "values": { "heapMiB": "2048" }, "parameter": "heapMiB", "admission": "parameter heapMiB: must be an integer" },
+    { "name": "heap-as-fraction", "values": { "heapMiB": 1024.5 }, "parameter": "heapMiB", "admission": "parameter heapMiB: must be an integer" },
+    { "name": "cluster-uppercase", "values": { "clusterName": "Orders" }, "parameter": "clusterName", "admission": "parameter clusterName: must match the template's pattern" },
+    { "name": "cluster-shell", "values": { "clusterName": "a$(id)" }, "parameter": "clusterName", "admission": "parameter clusterName: must match the template's pattern" },
+    { "name": "cluster-newline", "values": { "clusterName": "orders\nruncmd" }, "parameter": "clusterName", "admission": "parameter clusterName: no control" },
+    { "name": "cluster-too-long", "values": { "clusterName": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, "parameter": "clusterName", "admission": "parameter clusterName: at most 31 bytes" },
+    { "name": "cluster-as-list", "values": { "clusterName": ["a"] }, "parameter": "clusterName", "admission": "parameter clusterName: must be a string" },
+    { "name": "wal-mode-unknown", "values": { "walMode": "SYNC" }, "parameter": "walMode", "admission": "parameter walMode: one of the allowed values" },
+    { "name": "persistence-as-string", "values": { "persistence": "true" }, "parameter": "persistence", "admission": "parameter persistence: must be a boolean" },
+    { "name": "locked-port", "values": { "thinClientPort": 10801 }, "parameter": "thinClientPort", "admission": "parameter thinClientPort: locked" },
+    { "name": "unknown-key", "values": { "jvmOpts": "-Xmx1g" }, "parameter": "jvmOpts", "admission": "values: only the template's parameters may be set" }
+  ]
+}

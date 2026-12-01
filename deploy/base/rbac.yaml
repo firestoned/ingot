@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Erick Bourgeois, ingot
 # SPDX-License-Identifier: Apache-2.0
 #
-# What the controller may do, and nothing more. Roadmap 03 (A3): it reads AppTemplates and
-# AppInstances, writes AppInstance status, and builds each instance from a banlieue
-# VirtualMachine, a user-data Secret and a connection Secret, all owned by the instance.
+# What the controller may do, and nothing more. Roadmap 03 (A3): it reads AppTemplates,
+# AppInstances and their admission policies (ADR-0012), writes AppInstance status, and
+# builds each instance from a banlieue VirtualMachine, a user-data Secret and a
+# connection Secret, all owned by the instance.
 # No finalizer is used (owner references garbage-collect everything), so there is no
 # `appinstances` update or patch. The split between platform and customer roles is
 # roadmap 06 (A6).
@@ -47,6 +48,13 @@ rules:
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles", "rolebindings"]
     verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # Read only: each template's admission policy and binding, installed with the template,
+  # are checked before an instance is built (ADR-0012). Never written: RBAC cannot narrow
+  # writes to ingot's own policies, and a controller that could write them could delete
+  # any admission policy in the cluster.
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingadmissionpolicies", "validatingadmissionpolicybindings"]
+    verbs: ["get", "list", "watch"]
   # Events on AppInstance transitions (kube-runtime's Recorder writes events.k8s.io/v1).
   - apiGroups: ["events.k8s.io"]
     resources: ["events"]

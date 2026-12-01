@@ -77,6 +77,15 @@
       }
     },
     {
+      "unique-id": "data-asset-admission-policy",
+      "node-type": "data-asset",
+      "name": "Admission policy",
+      "description": "The ValidatingAdmissionPolicy and binding ingot-template-<template> (admissionregistration.k8s.io/v1), generated from a template's parameters by ingot template policy (crates/ingot-schema/src/admission.rs) and applied with the template by its author or admin (ADR-0012). Fails closed and denies; messages name the parameter and rule, never the value. Both objects carry ingot.io/policy-digest, which the controller compares with its own generation.",
+      "metadata": {
+        "status": "implemented"
+      }
+    },
+    {
       "unique-id": "data-asset-user-data-secret",
       "node-type": "data-asset",
       "name": "User-data Secret",
@@ -198,13 +207,28 @@
       }
     },
     {
+      "unique-id": "rel-kube-api-admission-policy",
+      "description": "The API server evaluates the template's admission policy on every AppInstance create and update, and refuses values outside the template's parameters before they are stored (ADR-0012).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-kubernetes-api"
+          },
+          "destination": {
+            "node": "data-asset-admission-policy"
+          }
+        }
+      }
+    },
+    {
       "unique-id": "rel-author-apptemplate",
-      "description": "The platform author writes an AppTemplate and checks it with ingot template lint and render --dry-run before applying it.",
+      "description": "The platform author writes an AppTemplate, checks it with ingot template lint and render --dry-run, generates its admission policy with ingot template policy, and applies both (ADR-0012).",
       "relationship-type": {
         "interacts": {
           "actor": "actor-platform-author",
           "nodes": [
             "data-asset-apptemplate",
+            "data-asset-admission-policy",
             "service-ingot-cli"
           ]
         }
@@ -224,7 +248,7 @@
     },
     {
       "unique-id": "rel-controller-kube-api",
-      "description": "The controller watches AppInstances, AppTemplates and the VMs and Secrets it labels, patches instance status, writes Events, and applies the user-data Secret, its reader Role and RoleBinding, the VirtualMachine and the connection Secret as its ServiceAccount (deploy/base/rbac.yaml: Secrets, Roles and RoleBindings cluster-wide until the roadmap 06 RBAC split).",
+      "description": "The controller watches AppInstances, AppTemplates, the ingot admission policies and bindings, and the VMs and Secrets it labels, patches instance status, writes Events, and applies the user-data Secret, its reader Role and RoleBinding, the VirtualMachine and the connection Secret as its ServiceAccount (deploy/base/rbac.yaml: Secrets, Roles and RoleBindings cluster-wide until the roadmap 06 RBAC split; admission policies read-only, ADR-0012).",
       "relationship-type": {
         "connects": {
           "source": {
@@ -236,6 +260,20 @@
         }
       },
       "protocol": "HTTPS"
+    },
+    {
+      "unique-id": "rel-controller-admission-policy",
+      "description": "The controller reads the template's policy and binding and refuses to render while either is missing (AdmissionPolicyMissing) or carries another digest than the one it generates (AdmissionPolicyStale). It never writes admission objects (ADR-0012).",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "service-ingot-controller"
+          },
+          "destination": {
+            "node": "data-asset-admission-policy"
+          }
+        }
+      }
     },
     {
       "unique-id": "rel-controller-validator",
@@ -485,7 +523,7 @@
     {
       "unique-id": "flow-appinstance-to-serving-vm",
       "name": "AppInstance to serving VM",
-      "description": "From a customer's AppInstance to a VM that serves the vetted application (roadmap 03). Every step is built; kind proves it up to the VirtualMachine object, and the run on the lab hypervisor, under way, proves the rest.",
+      "description": "From a customer's AppInstance to a VM that serves the vetted application (roadmap 03). Every step is built; kind proves it up to the VirtualMachine object, and the lab hypervisor the rest.",
       "transitions": [
         {
           "sequence-number": 1,
@@ -494,51 +532,61 @@
         },
         {
           "sequence-number": 2,
+          "relationship-unique-id": "rel-kube-api-admission-policy",
+          "description": "The API server runs the template's admission policy; values outside the template's parameters are refused before they are stored."
+        },
+        {
+          "sequence-number": 3,
           "relationship-unique-id": "rel-controller-kube-api",
           "description": "The controller observes it and reads the AppTemplate; a missing template or a different version stops here (TemplateNotFound, TemplateVersionMismatch)."
         },
         {
-          "sequence-number": 3,
+          "sequence-number": 4,
+          "relationship-unique-id": "rel-controller-admission-policy",
+          "description": "The controller checks the template's admission policy is installed and current (AdmissionPolicyMissing, AdmissionPolicyStale)."
+        },
+        {
+          "sequence-number": 5,
           "relationship-unique-id": "rel-controller-validator",
           "description": "The validator checks the template (TemplateInvalid) and the values against it (ValuesInvalid), filling defaults."
         },
         {
-          "sequence-number": 4,
+          "sequence-number": 6,
           "relationship-unique-id": "rel-controller-renderer",
           "description": "The renderer builds the cloud-config from typed data (RenderFailed on a refusal)."
         },
         {
-          "sequence-number": 5,
+          "sequence-number": 7,
           "relationship-unique-id": "rel-controller-user-data-secret",
           "description": "The controller writes the user-data Secret, the reader Role and RoleBinding for banlieue's controller, and the owned VirtualMachine with the rendered digest (Provisioning)."
         },
         {
-          "sequence-number": 6,
+          "sequence-number": 8,
           "relationship-unique-id": "rel-banlieue-kube-api",
           "description": "banlieue reconciles the VirtualMachine."
         },
         {
-          "sequence-number": 7,
+          "sequence-number": 9,
           "relationship-unique-id": "rel-banlieue-user-data-secret",
           "description": "banlieue reads the user-data from the Secret the VirtualMachine references."
         },
         {
-          "sequence-number": 8,
+          "sequence-number": 10,
           "relationship-unique-id": "rel-banlieue-vm",
           "description": "banlieue boots the VM; cloud-init runs the user-data (WaitingForAddress until banlieue reports an address)."
         },
         {
-          "sequence-number": 9,
+          "sequence-number": 11,
           "relationship-unique-id": "rel-vm-artifact-hosts",
           "description": "First boot installs the pinned packages and artifacts and starts the workload."
         },
         {
-          "sequence-number": 10,
+          "sequence-number": 12,
           "relationship-unique-id": "rel-controller-vm-probe",
           "description": "The controller opens a TCP connection to the first service port until it answers (ProbeFailing until then)."
         },
         {
-          "sequence-number": 11,
+          "sequence-number": 13,
           "relationship-unique-id": "rel-controller-connection-secret",
           "description": "The controller writes the connection Secret and sets Ready=True with the reason Serving and the address."
         }
@@ -550,7 +598,7 @@
     "repository": "https://github.com/firestoned/ingot",
     "license": "Apache-2.0",
     "calm-schema-version": "1.2",
-    "phase": "Roadmap 00 (A0) foundations done. The validator (roadmap 01) and renderer (roadmap 02) are implemented for the first template, Apache Ignite 2.17 on one node (roadmap 15); the controller builds the VM through banlieue (roadmap 03), with its end-to-end run on the lab hypervisor under way. The generated admission policy is not yet installed."
+    "phase": "Roadmap 00 (A0) foundations done. The validator (roadmap 01) and renderer (roadmap 02) are implemented for the first template, Apache Ignite 2.17 on one node (roadmap 15); the controller builds the VM through banlieue (roadmap 03), proven end to end on the lab hypervisor. The generated admission policy is installed with its template and checked by the controller (ADR-0012)."
   },
   "adrs": [
     "docs/adr/0001-record-architecture-decisions.md",
@@ -562,6 +610,8 @@
     "docs/adr/0007-raw-manifests-kustomize-permissive-licenses.md",
     "docs/adr/0008-security-core-in-pure-crates.md",
     "docs/adr/0009-interim-first-boot-install.md",
-    "docs/adr/0010-closed-primitives-and-settings-file-refusals.md"
+    "docs/adr/0010-closed-primitives-and-settings-file-refusals.md",
+    "docs/adr/0011-the-controllers-vm-path-and-its-rbac.md",
+    "docs/adr/0012-admission-policy-installed-with-its-template.md"
   ]
 }

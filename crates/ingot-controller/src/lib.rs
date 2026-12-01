@@ -5,9 +5,11 @@
 //!
 //! Roadmap 03 (A3) reconciles an `AppInstance` into one banlieue `VirtualMachine`:
 //!
-//! 1. get the `AppTemplate` named by `spec.templateRef.name`; refuse when there is none,
-//!    when its version is not the pinned one, when its parameters fail their own checks,
-//!    when the values fail them, or when rendering fails ([`decide::prepare`]);
+//! 1. get the `AppTemplate` named by `spec.templateRef.name` and its admission policy and
+//!    binding; refuse when there is no template, when its version is not the pinned one,
+//!    when its parameters fail their own checks, when its admission policy is missing or
+//!    not the one generated from it (ADR-0012), when the values fail the parameters, or
+//!    when rendering fails ([`decide::prepare`]);
 //! 2. if a VM exists that was built from other user-data (its `ingot.io/rendered-digest`
 //!    annotation), class or image, delete it and wait until it is gone: a plain replace,
 //!    rolling and surge replacement are roadmap 04 (A4) ([`decide::vm_plan`]);
@@ -39,6 +41,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use ingot_api::{AppInstance, AppTemplate};
 use ingot_banlieue::{FIELD_MANAGER, MANAGED_SELECTOR, Vm, VmClient};
+use k8s_openapi::api::admissionregistration::v1::{
+    ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding,
+};
 use k8s_openapi::api::core::v1::Secret;
 use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
@@ -49,7 +54,7 @@ use kube::runtime::watcher;
 use kube::{Client, Resource, ResourceExt};
 use tracing::{debug, info, warn};
 
-use crate::decide::{Outcome, Step, VmPlan};
+use crate::decide::{InstalledPolicy, Outcome, Step, VmPlan};
 
 /// How long to wait after a failed reconcile.
 const RETRY: Duration = Duration::from_secs(30);
@@ -99,12 +104,14 @@ pub struct Context {
 ///
 /// Watches every `AppInstance`; the VMs and Secrets it owns (only those labelled
 /// `app.kubernetes.io/managed-by=ingot`, so the controller never caches other Secrets);
-/// and every `AppTemplate`, a change to one requeueing the instances that reference it.
+/// every `AppTemplate`, and the admission policies and bindings labelled the same way, a
+/// change to one requeueing the instances of its template.
 pub async fn run(client: Client, settings: Settings) {
     let instances: Api<AppInstance> = Api::all(client.clone());
     let managed = || watcher::Config::default().labels(MANAGED_SELECTOR);
     let controller = Controller::new(instances, watcher::Config::default());
     let store = controller.store();
+    let (policy_store, binding_store) = (store.clone(), store.clone());
     let recorder = Recorder::new(
         client.clone(),
         Reporter {
@@ -122,9 +129,19 @@ pub async fn run(client: Client, settings: Settings) {
         .owns(Api::<Vm>::all(client.clone()), managed())
         .owns(Api::<Secret>::all(client.clone()), managed())
         .watches(
-            Api::<AppTemplate>::all(client),
+            Api::<AppTemplate>::all(client.clone()),
             watcher::Config::default(),
             move |template| decide::instances_using(&store.state(), &template.name_any()),
+        )
+        .watches(
+            Api::<ValidatingAdmissionPolicy>::all(client.clone()),
+            managed(),
+            move |policy| policy_instances(&policy_store.state(), &policy.name_any()),
+        )
+        .watches(
+            Api::<ValidatingAdmissionPolicyBinding>::all(client),
+            managed(),
+            move |binding| policy_instances(&binding_store.state(), &binding.name_any()),
         )
         .shutdown_on_signal()
         .run(reconcile, error_policy, ctx)
@@ -146,14 +163,56 @@ async fn reconcile(obj: Arc<AppInstance>, ctx: Arc<Context>) -> Result<Action, E
     let namespace = obj
         .namespace()
         .ok_or_else(|| Error::NoNamespace(name.clone()))?;
-    let templates: Api<AppTemplate> = Api::all(ctx.client.clone());
-    let template = templates.get_opt(&obj.spec.template_ref.name).await?;
-    let outcome = match decide::prepare(&obj, template.as_ref()) {
+    // The name goes into a request path only once it is known to be an object name.
+    let template = if ingot_schema::template_name_ok(&obj.spec.template_ref.name) {
+        Api::<AppTemplate>::all(ctx.client.clone())
+            .get_opt(&obj.spec.template_ref.name)
+            .await?
+    } else {
+        None
+    };
+    let installed = match &template {
+        Some(t) => installed_policy(&ctx.client, &t.name_any()).await?,
+        None => InstalledPolicy::default(),
+    };
+    let outcome = match decide::prepare(&obj, template.as_ref(), &installed) {
         Err(refusal) => refusal,
         Ok(prepared) => build(&obj, &namespace, &prepared, &ctx).await?,
     };
     publish(&obj, &namespace, &outcome, &ctx).await?;
     Ok(Action::requeue(outcome.requeue()))
+}
+
+/// The instances of the template an admission policy or binding named `name` belongs to.
+fn policy_instances(
+    instances: &[Arc<AppInstance>],
+    name: &str,
+) -> Vec<kube::runtime::reflector::ObjectRef<AppInstance>> {
+    decide::template_of_policy(name)
+        .map(|template| decide::instances_using(instances, template))
+        .unwrap_or_default()
+}
+
+/// The digest annotations of the template's installed admission policy and binding.
+async fn installed_policy(client: &Client, template: &str) -> Result<InstalledPolicy, Error> {
+    let name = ingot_schema::policy_name(template);
+    let digest = |meta: &kube::api::ObjectMeta| {
+        meta.annotations
+            .as_ref()
+            .and_then(|a| a.get(ingot_schema::POLICY_DIGEST_ANNOTATION))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let policy = Api::<ValidatingAdmissionPolicy>::all(client.clone())
+        .get_opt(&name)
+        .await?;
+    let binding = Api::<ValidatingAdmissionPolicyBinding>::all(client.clone())
+        .get_opt(&name)
+        .await?;
+    Ok(InstalledPolicy {
+        policy: policy.map(|p| digest(&p.metadata)),
+        binding: binding.map(|b| digest(&b.metadata)),
+    })
 }
 
 /// Steps 2 to 4 of the module doc for an instance that prepared cleanly.

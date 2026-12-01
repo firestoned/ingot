@@ -94,11 +94,12 @@ failure, the cluster deleted after).
 
 | Target | Suite |
 | --- | --- |
-| `make kind-e2e-reconcile` | `dev/kind/e2e-reconcile.sh`: `dev/examples/empty-appinstance.yaml` (a template that does not exist) reports `TemplateNotFound`; `dev/examples/appinstance-invalid-values.yaml` (`heapMiB` above its maximum) reports `ValuesInvalid`, with no VM or user-data Secret and the refused value absent from status; the Ignite example reports `Provisioning` with the user-data Secret, the reader Role and RoleBinding for banlieue's controller and the `VirtualMachine`, all owned by the instance, the VM referencing the Secret and carrying the status's digest; deleting the instance garbage-collects all four. Each at the instance's generation, never `Ready` |
+| `make kind-e2e-reconcile` | `dev/kind/e2e-reconcile.sh`: `dev/examples/empty-appinstance.yaml` (a template that does not exist) reports `TemplateNotFound`; before the template's admission policy is installed, the example and `dev/examples/appinstance-invalid-values.yaml` (`heapMiB` above its maximum) report `AdmissionPolicyMissing` with nothing built; once it is, the invalid instance, stored before the policy existed, reports `ValuesInvalid` (the controller validates again whatever admission did), with no VM or user-data Secret and the refused value absent from status; the Ignite example reports `Provisioning` with the user-data Secret, the reader Role and RoleBinding for banlieue's controller and the `VirtualMachine`, all owned by the instance, the VM referencing the Secret and carrying the status's digest; deleting the instance garbage-collects all four. Each at the instance's generation, never `Ready` |
+| `make kind-e2e-admission` | `dev/kind/e2e-admission.sh` (ADR-0012): with `examples/apache-ignite/admission-policy.yaml` installed, the policy type-checks against the `AppInstance` schema without a warning; every case in `dev/examples/apache-ignite-invalid-values.json` is refused on create with the denial the case names and without its value echoed (the same cases the validator refuses in `crates/ingot-cli`'s unit tests); an update to an invalid value is refused; the example is admitted; a `templateRef.name` that is no object name is refused by the CRD schema |
 
 kind runs no banlieue controller and no hypervisor, so no VM boots here: this tier proves
-everything up to the `VirtualMachine` object and nothing past it. Suites grow with the roadmap;
-an admission suite for roadmap 01's CEL policy comes once the controller or `deploy/` installs it.
+everything up to the `VirtualMachine` object and nothing past it, and the admission policy on a
+real API server. Suites grow with the roadmap.
 
 ## Lab hypervisor, end to end
 
@@ -111,7 +112,8 @@ from it is committed.
 2. Apply `deploy/base` through a private overlay that sets that image and, if needed,
    `INGOT_BANLIEUE_CONTROLLER_SA`. The overlay lives outside this repository.
 3. Apply `examples/apache-ignite/apptemplate.yaml` with `machine.className` and
-   `machine.imageName` patched to the lab's `VMClass` and `VMImage`.
+   `machine.imageName` patched to the lab's `VMClass` and `VMImage`, and its admission policy
+   (`examples/apache-ignite/admission-policy.yaml`).
 4. Apply an `AppInstance` whose VM lands on a network the cluster's pods can reach, and follow
    its `Ready` reason through `Provisioning`, `WaitingForAddress` and `ProbeFailing` to
    `Serving`.
@@ -128,3 +130,10 @@ until the VM is gone (ADR-0011), and on a bridged network banlieue's Cloud Hyper
 provider may not learn the guest's address until the host has talked to it (roadmap 07),
 so an instance can wait at `WaitingForAddress`. From roadmap 04 the same
 run includes a forced rebuild with the data intact.
+
+The run for ADR-0012 passed on 2026-11-30: the example instance, applied before its
+template's admission policy, stayed `AdmissionPolicyMissing` with nothing built; once the
+policy was applied it reached `Serving` in four and a half minutes (the
+`WaitingForAddress` gap above included), a thin client in a pod found the cluster `ACTIVE`
+and wrote and read a key, the API server refused an invalid instance and an update to a
+locked value, and deleting the instance removed everything it had built.

@@ -5,7 +5,7 @@
 
 **Status:** living document, never finished: it is walked in full after every implemented decision.  
 **Created:** 2026-11-30  
-**Last full pass:** 2026-11-30, against [ADR-0001](../adr/0001-record-architecture-decisions.md) to [ADR-0011](../adr/0011-the-controllers-vm-path-and-its-rbac.md)  
+**Last full pass:** 2026-11-30, against [ADR-0001](../adr/0001-record-architecture-decisions.md) to [ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)  
 **Scope:** what is built, and the planned controls the ADRs commit to, each marked *planned* with its roadmap. A control is cited by file only when that file implements it today.  
 **History:** the record of each pass (what changed, what was proven) is in this file's git history.
 
@@ -39,11 +39,12 @@ the customer's namespace (TB-2, R-9).
 
 | Component | Code / manifest | Runs where | Privilege |
 | --- | --- | --- | --- |
-| Controller | `crates/ingot-controller`, `deploy/base/deployment.yaml` | a pod in `ingot-system` (Pod Security `restricted`, `deploy/base/namespace.yaml`) | A ClusterRole (`deploy/base/rbac.yaml`): read `apptemplates` and `appinstances`, write `appinstances/status` and `appinstances/finalizers` (for `blockOwnerDeletion` only); get, list, watch, create, patch and delete on banlieue `virtualmachines`, on Secrets and on Roles and RoleBindings in every namespace; create Events. Opens TCP connections to VM addresses for the readiness probe |
-| Validator | `crates/ingot-schema` | inside the controller and the CLI | None: pure, no I/O. Also generates the admission policy (`admission.rs`), which nothing installs yet |
+| Controller | `crates/ingot-controller`, `deploy/base/deployment.yaml` | a pod in `ingot-system` (Pod Security `restricted`, `deploy/base/namespace.yaml`) | A ClusterRole (`deploy/base/rbac.yaml`): read `apptemplates` and `appinstances`, write `appinstances/status` and `appinstances/finalizers` (for `blockOwnerDeletion` only); get, list, watch, create, patch and delete on banlieue `virtualmachines`, on Secrets and on Roles and RoleBindings in every namespace; get, list and watch (never write) on `validatingadmissionpolicies` and their bindings ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)); create Events. Opens TCP connections to VM addresses for the readiness probe |
+| Validator | `crates/ingot-schema` | inside the controller and the CLI | None: pure, no I/O. Also generates each template's admission policy and its digest (`admission.rs`) |
 | Renderer | `crates/ingot-render` | inside the controller and the CLI | None: pure, no I/O |
 | banlieue client | `crates/ingot-banlieue` | inside the controller | The controller's ServiceAccount |
-| CLI | `crates/ingot-cli` | a template author's machine, CI | None beyond reading local files; never contacts a cluster |
+| CLI | `crates/ingot-cli` | a template author's machine, CI | None beyond reading local files; never contacts a cluster. `ingot template policy` prints a template's admission policy |
+| Admission policy | `ingot-template-<template>`, a `ValidatingAdmissionPolicy` and binding per template, generated (`ingot template policy`, `examples/*/admission-policy.yaml`) and applied with the template | the Kubernetes API server | Refuses an `AppInstance` create or update whose values break the template's parameters; `failurePolicy: Fail`, `Deny` |
 | CRDs | `deploy/base/crds/`, generated from `crates/ingot-api` | the Kubernetes API | `AppTemplate` cluster-scoped, `AppInstance` namespaced |
 | banlieue | its own repository | the cluster and its hypervisors | Creates and boots VMs with the user-data it is given; its controller reads each user-data Secret through a per-instance Role ingot writes, which banlieue's admission policy requires |
 | The VM | banlieue's `VirtualMachine` | a hypervisor | Runs the rendered user-data as root at first boot |
@@ -66,6 +67,7 @@ the customer's namespace (TB-2, R-9).
 | A-7 | Application data | the VM's own disk (lost on every replacement today), and from roadmap 04 a retained data disk | The customer's data |
 | A-8 | Pinned artifacts and packages | the template's `workload.artifacts` and `packages` ([ADR-0009](../adr/0009-interim-first-boot-install.md)) | A substituted file runs on every VM that installs it |
 | A-9 | The controller image | `ghcr.io/firestoned/ingot`, built by `Dockerfile` | A forged image is a forged controller (A-4) |
+| A-10 | A template's admission policy | the Kubernetes API, `ingot-template-<template>`, carrying `ingot.io/policy-digest` | Deleted or stale: the controller refuses to build the template's instances (closed). Weakened while keeping its annotation: invalid values are stored, and the controller still refuses them. Writing it is cluster-admin |
 
 ## 4. Actors
 
@@ -94,8 +96,8 @@ flowchart TB
   gw["OTEL gateway<br/>(planned)"]
 
   customer -- "(TB-1) AppInstance" --> kube
-  author -- "(TB-8) AppTemplate" --> kube
-  ctrl <-- "(TB-2) watch, status, Secrets,<br/>Role, RoleBinding, VirtualMachine" --> kube
+  author -- "(TB-8) AppTemplate,<br/>admission policy" --> kube
+  ctrl <-- "(TB-2) watch, status, Secrets,<br/>Role, RoleBinding, VirtualMachine,<br/>admission policy (read only)" --> kube
   banlieue -- "reads VM, user-data Secret<br/>(per-instance reader Role)" --> kube
   banlieue -- "(TB-3) user-data at first boot" --> vm
   vm -- "(TB-4) https, sha512 pins" --> mirror
@@ -117,10 +119,12 @@ not built; the residue is in section 8 or with the roadmap named.
 | --- | --- | --- |
 | A customer supplies cloud-config, a script, a file or a package directly | E | The `AppInstance` spec has two fields, `templateRef` and `values`; there is nowhere to put them (`crates/ingot-api/src/instance.rs`) |
 | A value carries shell, YAML or XML structure meant to become code | E/T | Typed, bounded validation against the template, with control characters, line separators and bidirectional overrides refused in every string (`crates/ingot-schema/src/values.rs`, `rules.rs`); output built from typed data and serialized (TB-3); the injection corpus (`crates/ingot-testkit/src/injection.rs`, 47 entries) run through the validator and every string slot of the renderer by `make check` |
-| A value for a parameter the template does not declare, or a locked parameter set to something else | E | Refused by the validator in the controller on every reconcile, `ValuesInvalid` (`crates/ingot-schema/src/values.rs`, `crates/ingot-controller/src/decide.rs`), proven live by `make kind-e2e-reconcile`. Planned (roadmap 01): the CEL `ValidatingAdmissionPolicy` generated per template (`crates/ingot-schema/src/admission.rs`, `failurePolicy: Fail`) installed by the controller or `deploy/`, so the API server refuses it too; until then such an instance is stored and refused only by the controller, and nothing is built for it |
+| A value for a parameter the template does not declare, a locked parameter set to something else, or any value outside a parameter's rules | E | Refused twice. At admission, by the template's `ValidatingAdmissionPolicy` (`crates/ingot-schema/src/admission.rs`, `failurePolicy: Fail`, binding `Deny`), installed with the template ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)); and by the validator in the controller on every reconcile, `ValuesInvalid` (`crates/ingot-schema/src/values.rs`, `crates/ingot-controller/src/decide.rs`). One set of invalid values (`dev/examples/apache-ignite-invalid-values.json`) is refused by the validator in a unit test (`crates/ingot-cli/src/lib.rs`) and by the installed policy on a real API server (`make kind-e2e-admission`) |
+| An instance stored while the template's policy is absent or stale (created first, or across a template upgrade), so admission never saw it | E | The controller generates the policy itself and builds nothing until the installed policy and binding carry the same `ingot.io/policy-digest` (`AdmissionPolicyMissing`, `AdmissionPolicyStale`, `prepare` in `crates/ingot-controller/src/decide.rs`); it then validates the stored values anyway. Proven by `make kind-e2e-reconcile` (an invalid instance stored before the policy is `ValuesInvalid` once it lands) |
+| `spec.templateRef.name` shaped to steer the controller's requests (a path such as `../`) or the policy name it derives | T/I | A DNS subdomain in the CRD schema (`crates/ingot-api/src/instance.rs`, refused by `make kind-e2e-admission`) and checked again before any request is built from it (`template_name_ok` in `crates/ingot-schema/src/admission.rs`, used in `crates/ingot-controller/src/lib.rs` and `decide.rs`) |
 | A pattern crafted to make validation slow (ReDoS) | D | Patterns are written by trusted template authors and run on the `regex` crate in linear time, at most 1024 bytes and 1 MiB compiled (`crates/ingot-schema/src/check.rs`); syntax whose meaning differs between Rust and RE2/CEL is refused so the admission policy cannot drift from the controller |
 | An instance pins a template version that does not exist, hoping to float to another | T | Exact version match or `TemplateVersionMismatch`, nothing built (`prepare` in `crates/ingot-controller/src/decide.rs`) |
-| A refused value echoed into a condition, an event or a log, carrying hostile text to whoever reads it | I/T | No `Rule` variant carries a value (`crates/ingot-schema/src/rules.rs`); unknown keys that are not valid names print as a placeholder; tests assert no refusal echoes a corpus value (`crates/ingot-schema/src/values.rs`, `crates/ingot-render/src/lib.rs`); conditions and Events carry those messages only (`crates/ingot-controller/src/decide.rs`); `make kind-e2e-reconcile` checks the refused value is absent from status. Values and user-data are never logged (`crates/ingot-controller/src/lib.rs`) |
+| A refused value echoed into a condition, an event or a log, carrying hostile text to whoever reads it | I/T | No `Rule` variant carries a value (`crates/ingot-schema/src/rules.rs`); unknown keys that are not valid names print as a placeholder; tests assert no refusal echoes a corpus value (`crates/ingot-schema/src/values.rs`, `crates/ingot-render/src/lib.rs`); conditions and Events carry those messages only (`crates/ingot-controller/src/decide.rs`); `make kind-e2e-reconcile` checks the refused value is absent from status. The admission policy's messages are fixed strings naming the parameter and rule, never a `messageExpression` (`crates/ingot-schema/src/admission.rs`); `make kind-e2e-admission` checks no denial echoes the refused value. Values and user-data are never logged (`crates/ingot-controller/src/lib.rs`) |
 | A customer reads or edits another tenant's instance | I/T | Kubernetes RBAC on the namespace; `AppInstance` is namespaced, and everything the controller builds for it sits in the same namespace |
 | An instance reports `Ready` for a VM that was never built or does not serve | S | `Ready=True` only after banlieue reports the VM `Ready` with an address and a TCP connection to the first service port succeeds (`next_step` in `crates/ingot-controller/src/decide.rs`, `probe` in `lib.rs`). A TCP accept says the port is open, not that the application is healthy: an application-level probe is roadmap 15 |
 
@@ -133,6 +137,7 @@ not built; the residue is in section 8 or with the roadmap named.
 | The customer, or anyone with write on Secrets in the instance's namespace, rewrites the user-data Secret before banlieue reads it | E | Partial. The controller server-side applies the Secret on every reconcile, and a change to it triggers one (the controller watches the Secrets it labels); the VM carries the digest of what the controller rendered (`ingot.io/rendered-digest`, `crates/ingot-banlieue/src/lib.rs`). banlieue does not verify that digest against the Secret, so a write that lands between the controller's apply and banlieue's read reaches first boot. Accepted as R-9 |
 | A customer edits the `VirtualMachine` directly (another image, other user-data) | E | The controller replaces a VM whose digest annotation, class or image differs from what it rendered (`vm_plan` in `crates/ingot-controller/src/decide.rs`), but a customer who can write VMs can also write that annotation. Planned (roadmap 06): RBAC split so customer roles cannot touch `VirtualMachine`s; until then R-3 |
 | The per-instance reader Role grants banlieue's controller more than one Secret | I | The Role names exactly `<instance>-userdata` with verb `get` and binds only the ServiceAccount given by `--banlieue-controller-sa` (`crates/ingot-controller/src/objects.rs`), checked by `make kind-e2e-reconcile`. A cleaner grant, banlieue reading user-data on its own authority, belongs in the banlieue contract (roadmap 07) |
+| The controller's token used to delete or weaken admission policies, ingot's own or banlieue's `banlieue-virtualmachine-userdata-authorization` | E/T | The controller only reads admission policies and bindings (`deploy/base/rbac.yaml`); the template's installer writes them ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)). RBAC could not have narrowed writes to `ingot-template-*`, which is why the controller holds none |
 | Status forged by someone other than the controller | S/T | `appinstances/status` is a subresource; Kubernetes RBAC decides who patches it |
 | Objects left behind after an instance is deleted | D/I | Every object the controller writes carries a controller owner reference to the instance; garbage collection removes them, no finalizer (`crates/ingot-controller/src/lib.rs`), proven by `make kind-e2e-reconcile` |
 | Controller unavailable | D | One replica (`deploy/base/deployment.yaml`); a VM keeps serving without it. Leader election and more replicas are roadmap 06 (R-8) |
@@ -189,6 +194,8 @@ interactive access through ingot at all.
 | A customer writes a template | E | `AppTemplate` is cluster-scoped (`crates/ingot-api/src/template.rs`); only cluster-level RBAC grants write |
 | A template that is not self-consistent (a parameter without bounds, a lock without a default, a non-portable pattern, a `List` of `Bool`) | T | `check_template` (`crates/ingot-schema/src/check.rs`), run by `ingot template lint` (`crates/ingot-cli/src/lib.rs`) and by the controller on every reconcile (`TemplateInvalid`, `crates/ingot-controller/src/decide.rs`) |
 | A template that does not fit its workload kind (a missing artifact, a parameter of the wrong type) | T | The workload builder refuses it, `RenderFailed` (`crates/ingot-render/src/ignite.rs`) |
+| A template installed without its admission policy, or upgraded without regenerating it | T | The controller refuses its instances, `AdmissionPolicyMissing` or `AdmissionPolicyStale`, and builds nothing (`crates/ingot-controller/src/decide.rs`); the committed example policy is checked fresh by a unit test (`crates/ingot-cli/src/lib.rs`, `make policies`) |
+| An installed admission policy edited by hand while keeping its `ingot.io/policy-digest` | T | Only whoever may write admission policies can, a cluster administrator (a trusted actor, section 4); the controller still validates every value ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)) |
 | A template from an unreviewed source | T/E | Planned (roadmap 13): signed OCI artifacts from an allow-listed registry; until then R-2 |
 
 ### TB-9: VM → OTEL gateway (planned, roadmap 11)
@@ -209,6 +216,10 @@ interactive access through ingot at all.
 - Values validated against the template on every reconcile, nothing trusted from a previous
   render; refusals name the parameter and the rule, never the value
   (`crates/ingot-schema`, `crates/ingot-controller/src/decide.rs`).
+- Values refused at admission too, by each template's generated `ValidatingAdmissionPolicy`
+  (fails closed, denies); the controller builds nothing for a template whose installed policy
+  is missing or not the one it generates, and never writes admission objects
+  ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)).
 - User-data built from closed primitives and serialized, file contents base64, `runcmd` fixed
   and `set -e`, units never root and always hardened, Spring openers refused, artifacts checked
   by SHA-512 before use (`crates/ingot-render`), with golden snapshots, the injection corpus,
@@ -236,6 +247,7 @@ interactive access through ingot at all.
 | R-8 | One controller replica, no leader election | Availability only: running VMs are unaffected | Roadmap 06 |
 | R-9 | The user-data Secret sits in the customer's namespace: a customer able to write Secrets there could alter it between the controller's apply and banlieue's read, and it would run as root on first boot. The controller re-applies it each reconcile and the VM carries the digest annotation, but banlieue does not verify it | The VM is the customer's own, in their own namespace; the window is short; no other tenant is reachable through it | Roadmap 07 (B1: banlieue verifying the digest, or reading user-data on its own authority) or a controller-owned namespace for user-data, whichever lands first |
 | R-10 | Ignite's thin client, discovery and communication ports listen unauthenticated and unencrypted on the VM's address; anything that can reach it, any pod on the cluster network included, can read and write the node's data | The first slice proves the path; the network the machine class attaches bounds who can reach it | Roadmaps 09 and 10 (workload identity, mTLS and access) |
+| R-11 | A template whose generated admission policy exceeds the API server's CEL cost budget cannot be installed, and its instances stay `AdmissionPolicyMissing`; the generator does not yet estimate cost and refuse such a template up front | Closed, not open: availability of that template only. The policy is type-checked by a real API server for the example (`make kind-e2e-admission`), and parameters are bounded | When a template's policy is refused for cost, or roadmap 13 (the authoring kit estimates cost before publishing) |
 
 ## 9. Assumptions and out of scope
 

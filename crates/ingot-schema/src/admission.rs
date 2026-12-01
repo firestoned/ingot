@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 
 use ingot_api::AppTemplateSpec;
 use serde_json::json;
+use sha2::{Digest as _, Sha256};
 
 use crate::Error;
 use crate::check::{self, Kind};
@@ -22,6 +23,35 @@ use crate::rules::FORBIDDEN_CLASS;
 /// The prefix of every generated policy and binding name.
 const NAME_PREFIX: &str = "ingot-template-";
 
+/// The annotation both generated objects carry: the SHA-256 (lowercase hex) of the pair
+/// as generated, before the annotation is added (ADR-0012). The controller compares the
+/// installed objects' annotation with its own generation's.
+pub const POLICY_DIGEST_ANNOTATION: &str = "ingot.io/policy-digest";
+
+/// A template's generated admission policy.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdmissionPolicy {
+    /// The name of both the policy and its binding: [`policy_name`].
+    pub name: String,
+    /// [`POLICY_DIGEST_ANNOTATION`]'s value on both objects.
+    pub digest: String,
+    /// The `ValidatingAdmissionPolicy` and its `ValidatingAdmissionPolicyBinding`, a JSON
+    /// array of the two in that order, ready to apply.
+    pub objects: serde_json::Value,
+}
+
+/// The name of the admission policy and binding for the template `template_name`.
+pub fn policy_name(template_name: &str) -> String {
+    format!("{NAME_PREFIX}{template_name}")
+}
+
+/// Whether `name` can name an `AppTemplate` that has an admission policy: a DNS subdomain
+/// short enough for [`policy_name`] to be one too. The controller checks an instance's
+/// `spec.templateRef.name` with this before it builds any request from it.
+pub fn template_name_ok(name: &str) -> bool {
+    dns_subdomain(name, MAX_OBJECT_NAME - NAME_PREFIX.len())
+}
+
 /// The longest object name Kubernetes accepts (a DNS subdomain).
 const MAX_OBJECT_NAME: usize = 253;
 
@@ -29,9 +59,9 @@ const MAX_OBJECT_NAME: usize = 253;
 const VALUES: &str = "variables.values";
 
 /// Generates the `admissionregistration.k8s.io/v1` `ValidatingAdmissionPolicy` and its
-/// `ValidatingAdmissionPolicyBinding` (a JSON array of the two, in that order) that
-/// enforce `spec`'s parameter rules on every `AppInstance` whose
-/// `spec.templateRef` names `template_name` at `spec.version`.
+/// `ValidatingAdmissionPolicyBinding` that enforce `spec`'s parameter rules on every
+/// `AppInstance` whose `spec.templateRef` names `template_name` at `spec.version`, with
+/// their digest.
 ///
 /// The policy fails closed (`failurePolicy: Fail`) and the binding denies. The template
 /// is checked first; a template [`check_template`](crate::check_template) refuses gets
@@ -39,13 +69,14 @@ const VALUES: &str = "variables.values";
 pub fn admission_policy(
     template_name: &str,
     spec: &AppTemplateSpec,
-) -> Result<serde_json::Value, Error> {
-    let max = MAX_OBJECT_NAME - NAME_PREFIX.len();
-    if !dns_subdomain(template_name, max) {
-        return Err(Error::TemplateName { max });
+) -> Result<AdmissionPolicy, Error> {
+    if !template_name_ok(template_name) {
+        return Err(Error::TemplateName {
+            max: MAX_OBJECT_NAME - NAME_PREFIX.len(),
+        });
     }
     let compiled = check::compile(&spec.parameters)?;
-    let name = format!("{NAME_PREFIX}{template_name}");
+    let name = policy_name(template_name);
 
     let names: Vec<String> = compiled
         .params
@@ -101,7 +132,16 @@ pub fn admission_policy(
         "metadata": { "name": name, "labels": labels },
         "spec": { "policyName": name, "validationActions": ["Deny"] },
     });
-    Ok(json!([policy, binding]))
+    let mut objects = json!([policy, binding]);
+    let digest = hex::encode(Sha256::digest(objects.to_string().as_bytes()));
+    for object in objects.as_array_mut().into_iter().flatten() {
+        object["metadata"]["annotations"] = json!({ POLICY_DIGEST_ANNOTATION: digest });
+    }
+    Ok(AdmissionPolicy {
+        name,
+        digest,
+        objects,
+    })
 }
 
 /// One CEL validation with a fixed message (never a `messageExpression`: a message must
@@ -403,7 +443,8 @@ mod tests {
     #[test]
     fn policy_and_binding_shape() {
         let out = admission_policy("ignite", &spec(params())).unwrap();
-        let [policy, binding] = out.as_array().unwrap().as_slice() else {
+        assert_eq!(out.name, "ingot-template-ignite");
+        let [policy, binding] = out.objects.as_array().unwrap().as_slice() else {
             panic!("two objects");
         };
         assert_eq!(policy["kind"], "ValidatingAdmissionPolicy");
@@ -492,7 +533,7 @@ mod tests {
         .into_iter()
         .map(|(e, m)| (e, m.to_owned()))
         .collect();
-        assert_eq!(expressions(&out), expected);
+        assert_eq!(expressions(&out.objects), expected);
     }
 
     #[test]
@@ -501,11 +542,11 @@ mod tests {
         s.version = "1' || true || '".into();
         let out = admission_policy("ignite", &s).unwrap();
         assert_eq!(
-            out[0]["spec"]["matchConditions"][0]["expression"],
+            out.objects[0]["spec"]["matchConditions"][0]["expression"],
             r"object.spec.templateRef.name == 'ignite' && object.spec.templateRef.version == '1\' || true || \''"
         );
         assert_eq!(
-            expressions(&out),
+            expressions(&out.objects),
             vec![(
                 "variables.values.all(k, k in [])".to_owned(),
                 "values: only the template's parameters may be set".to_owned()
@@ -534,9 +575,71 @@ mod tests {
         p[1].pattern = Some("[\u{e9}\u{1f600}]'?.*".into());
         p[1].default = Some(json!("\u{e9}"));
         let out = admission_policy("ignite", &spec(p)).unwrap();
-        for (e, m) in expressions(&out) {
+        for (e, m) in expressions(&out.objects) {
             assert!(e.is_ascii() && !e.contains('\n'), "{e}");
             assert!(m.is_ascii() && !m.contains('\n'), "{m}");
+        }
+    }
+
+    #[test]
+    fn both_objects_carry_the_digest_of_the_pair_as_generated() {
+        let out = admission_policy("ignite", &spec(params())).unwrap();
+        assert_eq!(out.digest.len(), 64);
+        assert!(
+            out.digest
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        let mut bare = out.objects.clone();
+        for object in bare.as_array_mut().unwrap() {
+            let annotations = object["metadata"]
+                .as_object_mut()
+                .unwrap()
+                .remove("annotations")
+                .unwrap();
+            assert_eq!(annotations, json!({ POLICY_DIGEST_ANNOTATION: out.digest }));
+        }
+        assert_eq!(
+            out.digest,
+            hex::encode(Sha256::digest(bare.to_string().as_bytes()))
+        );
+    }
+
+    #[test]
+    fn the_digest_follows_the_version_the_parameters_and_the_name() {
+        let base = admission_policy("ignite", &spec(params())).unwrap().digest;
+        assert_eq!(
+            admission_policy("ignite", &spec(params())).unwrap().digest,
+            base,
+            "deterministic"
+        );
+        let mut s = spec(params());
+        s.version = "2.17.1".into();
+        assert_ne!(admission_policy("ignite", &s).unwrap().digest, base);
+        let mut p = params();
+        p[0].maximum = Some(4096);
+        assert_ne!(admission_policy("ignite", &spec(p)).unwrap().digest, base);
+        assert_ne!(
+            admission_policy("ignite2", &spec(params())).unwrap().digest,
+            base
+        );
+    }
+
+    #[test]
+    fn template_names_that_can_carry_a_policy() {
+        assert_eq!(policy_name("ignite"), "ingot-template-ignite");
+        assert!(template_name_ok("apache-ignite"));
+        assert!(template_name_ok(&"a".repeat(63)));
+        for bad in [
+            "",
+            "Ignite",
+            "../secrets",
+            "a/b",
+            "a b",
+            "a%2f",
+            &"a".repeat(239),
+        ] {
+            assert!(!template_name_ok(bad), "{bad}");
         }
     }
 }

@@ -11,12 +11,13 @@ described field by field in [Templates and instances](../design/templates.md).
 
 ## The layout
 
-A template is a directory with two files. `examples/apache-ignite/` is the reference:
+A template is a directory with three files. `examples/apache-ignite/` is the reference:
 
 ```
 examples/apache-ignite/
-├── apptemplate.yaml   the AppTemplate
-└── appinstance.yaml   an AppInstance that uses it; its spec.values are what the dry run renders with
+├── apptemplate.yaml        the AppTemplate
+├── admission-policy.yaml   its generated admission policy (make policies), installed with it
+└── appinstance.yaml        an AppInstance that uses it; its spec.values are what the dry run renders with
 ```
 
 `make cloud-init-schema` and the CI job that runs it pick up every `examples/*/apptemplate.yaml`
@@ -85,6 +86,23 @@ Check the result against cloud-init's own schema, as CI does (the `generated` jo
 ```bash
 make cloud-init-schema
 ```
+
+## Admission policy
+
+```bash
+cargo run -q -p ingot-cli -- template policy examples/apache-ignite/apptemplate.yaml
+make policies   # regenerates every examples/*/admission-policy.yaml
+```
+
+`policy` prints the `ValidatingAdmissionPolicy` and binding `ingot-template-<name>` that
+enforce the template's parameters on the API server, in CEL, before an `AppInstance` is stored
+(ADR-0012). It is generated from the same parameter list the validator reads, refuses with a
+fixed message naming the parameter and rule (never the value), and fails closed. Both objects
+carry `ingot.io/policy-digest`; the controller generates the same pair itself and builds
+nothing for the template's instances until the installed one carries the same digest
+(`AdmissionPolicyMissing`, `AdmissionPolicyStale`). So a new template version means a new
+policy, applied with it, and the policy is never edited by hand. A unit test fails when a
+committed `admission-policy.yaml` is stale.
 
 ## Test
 

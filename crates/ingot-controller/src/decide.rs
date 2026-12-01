@@ -25,6 +25,12 @@ pub const REASON_TEMPLATE_NOT_FOUND: &str = "TemplateNotFound";
 pub const REASON_TEMPLATE_VERSION_MISMATCH: &str = "TemplateVersionMismatch";
 /// `Ready=False`: the template's parameter list fails its own checks.
 pub const REASON_TEMPLATE_INVALID: &str = "TemplateInvalid";
+/// `Ready=False`: the template's admission policy or its binding is not installed
+/// (ADR-0012).
+pub const REASON_ADMISSION_POLICY_MISSING: &str = "AdmissionPolicyMissing";
+/// `Ready=False`: the installed admission policy or binding was not generated from this
+/// template as it is now (its `ingot.io/policy-digest` differs, ADR-0012).
+pub const REASON_ADMISSION_POLICY_STALE: &str = "AdmissionPolicyStale";
 /// `Ready=False`: the instance's values fail the template's parameters.
 pub const REASON_VALUES_INVALID: &str = "ValuesInvalid";
 /// `Ready=False`: the renderer refused the validated values.
@@ -80,13 +86,42 @@ pub struct Prepared {
     pub digest: String,
 }
 
+/// What the cluster holds of a template's admission policy (ADR-0012): for the policy and
+/// for its binding, `None` when the object is absent, else its `ingot.io/policy-digest`
+/// annotation (empty when it has none).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InstalledPolicy {
+    /// The `ValidatingAdmissionPolicy`.
+    pub policy: Option<String>,
+    /// The `ValidatingAdmissionPolicyBinding`.
+    pub binding: Option<String>,
+}
+
+/// The template a generated admission policy or binding belongs to, from its name: what
+/// a change to one requeues.
+pub fn template_of_policy(name: &str) -> Option<&str> {
+    name.strip_prefix(&ingot_schema::policy_name(""))
+}
+
 /// Checks an instance against its template (already fetched: `None` when there is none)
-/// and renders it. The `Err` is the refusal the instance's status reports.
+/// and the template's installed admission policy, and renders it. The `Err` is the
+/// refusal the instance's status reports.
+///
+/// The admission policy is checked before the values: an instance is never built while
+/// the API server would have admitted it unchecked (ADR-0012).
 ///
 /// Every refusal message names the rule and, for values, the parameter; none carries a
 /// value from the instance. The validator's and renderer's own messages are built to the
 /// same rule (`ingot-schema`'s error contract), so they are passed through.
-pub fn prepare(obj: &AppInstance, template: Option<&AppTemplate>) -> Result<Prepared, Outcome> {
+pub fn prepare(
+    obj: &AppInstance,
+    template: Option<&AppTemplate>,
+    installed: &InstalledPolicy,
+) -> Result<Prepared, Outcome> {
+    // No template can carry a name that is not one (the CRD refuses it too).
+    if !ingot_schema::template_name_ok(&obj.spec.template_ref.name) {
+        return Err(Outcome::TemplateNotFound);
+    }
     let Some(template) = template else {
         return Err(Outcome::TemplateNotFound);
     };
@@ -99,6 +134,24 @@ pub fn prepare(obj: &AppInstance, template: Option<&AppTemplate>) -> Result<Prep
     ingot_schema::check_template(&spec.parameters).map_err(|e| Outcome::TemplateInvalid {
         detail: e.to_string(),
     })?;
+    let expected = ingot_schema::admission_policy(&template.name_any(), spec).map_err(|e| {
+        Outcome::TemplateInvalid {
+            detail: e.to_string(),
+        }
+    })?;
+    match (&installed.policy, &installed.binding) {
+        (Some(p), Some(b)) if *p == expected.digest && *b == expected.digest => {}
+        (Some(_), Some(_)) => {
+            return Err(Outcome::AdmissionPolicyStale {
+                policy: expected.name,
+            });
+        }
+        _ => {
+            return Err(Outcome::AdmissionPolicyMissing {
+                policy: expected.name,
+            });
+        }
+    }
     let values = ingot_schema::validate(&spec.parameters, &obj.spec.values).map_err(|e| {
         Outcome::ValuesInvalid {
             detail: e.to_string(),
@@ -238,6 +291,16 @@ pub enum Outcome {
         /// The schema check's message.
         detail: String,
     },
+    /// See [`REASON_ADMISSION_POLICY_MISSING`].
+    AdmissionPolicyMissing {
+        /// The policy's and binding's name (platform data, from the template's name).
+        policy: String,
+    },
+    /// See [`REASON_ADMISSION_POLICY_STALE`].
+    AdmissionPolicyStale {
+        /// The policy's and binding's name.
+        policy: String,
+    },
     /// See [`REASON_VALUES_INVALID`].
     ValuesInvalid {
         /// The validator's message: parameter names and rules, never values.
@@ -302,6 +365,8 @@ impl Outcome {
             Self::TemplateNotFound => REASON_TEMPLATE_NOT_FOUND,
             Self::TemplateVersionMismatch { .. } => REASON_TEMPLATE_VERSION_MISMATCH,
             Self::TemplateInvalid { .. } => REASON_TEMPLATE_INVALID,
+            Self::AdmissionPolicyMissing { .. } => REASON_ADMISSION_POLICY_MISSING,
+            Self::AdmissionPolicyStale { .. } => REASON_ADMISSION_POLICY_STALE,
             Self::ValuesInvalid { .. } => REASON_VALUES_INVALID,
             Self::RenderFailed { .. } => REASON_RENDER_FAILED,
             Self::Replacing { .. } | Self::Provisioning { .. } => REASON_PROVISIONING,
@@ -323,6 +388,8 @@ impl Outcome {
             Self::TemplateNotFound
                 | Self::TemplateVersionMismatch { .. }
                 | Self::TemplateInvalid { .. }
+                | Self::AdmissionPolicyMissing { .. }
+                | Self::AdmissionPolicyStale { .. }
                 | Self::ValuesInvalid { .. }
                 | Self::RenderFailed { .. }
         )
@@ -340,6 +407,12 @@ impl Outcome {
             ),
             // The validator's messages say what was refused ("values refused: ...").
             Self::TemplateInvalid { detail } | Self::ValuesInvalid { detail } => detail.clone(),
+            Self::AdmissionPolicyMissing { policy } => format!(
+                "the ValidatingAdmissionPolicy or ValidatingAdmissionPolicyBinding {policy} is not installed: apply the output of `ingot template policy` for this template"
+            ),
+            Self::AdmissionPolicyStale { policy } => format!(
+                "the ValidatingAdmissionPolicy or ValidatingAdmissionPolicyBinding {policy} was not generated from this template version: regenerate it with `ingot template policy` and apply it"
+            ),
             Self::RenderFailed { detail } => format!("rendering refused: {detail}"),
             Self::Replacing { vm, .. } => format!(
                 "replacing VirtualMachine {vm}: the rendered user-data, class or image changed"
@@ -529,6 +602,17 @@ mod tests {
         ingot_banlieue::controller_owner(&instance(serde_json::json!({}))).unwrap()
     }
 
+    /// The admission policy of `t` as the controller would generate it, installed.
+    fn current(t: &AppTemplate) -> InstalledPolicy {
+        let digest = ingot_schema::admission_policy(&t.name_any(), &t.spec)
+            .unwrap()
+            .digest;
+        InstalledPolicy {
+            policy: Some(digest.clone()),
+            binding: Some(digest),
+        }
+    }
+
     fn request(digest: &str) -> VmRequest {
         VmRequest {
             namespace: "team-a".into(),
@@ -570,7 +654,7 @@ mod tests {
     #[test]
     fn a_missing_template_is_refused() {
         let obj = instance(serde_json::json!({}));
-        let out = prepare(&obj, None).unwrap_err();
+        let out = prepare(&obj, None, &InstalledPolicy::default()).unwrap_err();
         assert_eq!(out, Outcome::TemplateNotFound);
         assert_eq!(out.reason(), "TemplateNotFound");
         assert!(
@@ -583,7 +667,12 @@ mod tests {
     fn another_version_is_refused_without_echoing_the_instance() {
         let mut obj = instance(serde_json::json!({}));
         obj.spec.template_ref.version = "9.9.9-hostile".into();
-        let out = prepare(&obj, Some(&template(vec![heap()]))).unwrap_err();
+        let out = prepare(
+            &obj,
+            Some(&template(vec![heap()])),
+            &InstalledPolicy::default(),
+        )
+        .unwrap_err();
         assert_eq!(out.reason(), "TemplateVersionMismatch");
         assert!(out.message().contains("1.0.0"), "{}", out.message());
         assert!(!out.message().contains("hostile"), "{}", out.message());
@@ -598,7 +687,12 @@ mod tests {
             ..heap()
         };
         let obj = instance(serde_json::json!({}));
-        let out = prepare(&obj, Some(&template(vec![bad]))).unwrap_err();
+        let out = prepare(
+            &obj,
+            Some(&template(vec![bad])),
+            &InstalledPolicy::default(),
+        )
+        .unwrap_err();
         assert_eq!(out.reason(), "TemplateInvalid");
         assert!(out.refused());
     }
@@ -606,16 +700,109 @@ mod tests {
     #[test]
     fn values_out_of_bounds_are_refused_without_their_value() {
         let t = template(vec![heap()]);
-        if ingot_schema::check_template(&t.spec.parameters).is_err() {
-            // The validator is roadmap 01's; until it accepts a template, every template is
-            // TemplateInvalid, which the test above covers.
-            return;
-        }
         let obj = instance(serde_json::json!({ "heapMiB": 987_654_321 }));
-        let out = prepare(&obj, Some(&t)).unwrap_err();
+        let out = prepare(&obj, Some(&t), &current(&t)).unwrap_err();
         assert_eq!(out.reason(), "ValuesInvalid");
         assert!(out.message().contains("heapMiB"), "{}", out.message());
         assert!(!out.message().contains("987654321"), "{}", out.message());
+    }
+
+    #[test]
+    fn a_template_name_that_is_no_object_name_is_never_looked_up() {
+        for bad in ["../secrets/x", "a/b", "Apache", ""] {
+            let mut obj = instance(serde_json::json!({}));
+            obj.spec.template_ref.name = bad.into();
+            let t = template(vec![heap()]);
+            let out = prepare(&obj, Some(&t), &current(&t)).unwrap_err();
+            assert_eq!(out, Outcome::TemplateNotFound, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_instance_is_refused_until_its_admission_policy_is_installed() {
+        let t = template(vec![heap()]);
+        let good = current(&t).policy;
+        let obj = instance(serde_json::json!({}));
+        for installed in [
+            InstalledPolicy::default(),
+            InstalledPolicy {
+                policy: good.clone(),
+                binding: None,
+            },
+            InstalledPolicy {
+                policy: None,
+                binding: good.clone(),
+            },
+        ] {
+            let out = prepare(&obj, Some(&t), &installed).unwrap_err();
+            assert_eq!(out.reason(), "AdmissionPolicyMissing", "{installed:?}");
+            assert!(out.refused());
+            assert!(
+                out.message().contains("ingot-template-apache-ignite"),
+                "{}",
+                out.message()
+            );
+        }
+    }
+
+    #[test]
+    fn an_instance_is_refused_while_its_admission_policy_is_stale() {
+        let t = template(vec![heap()]);
+        let good = current(&t).policy;
+        let obj = instance(serde_json::json!({}));
+        for installed in [
+            InstalledPolicy {
+                policy: Some("0".repeat(64)),
+                binding: good.clone(),
+            },
+            InstalledPolicy {
+                policy: good.clone(),
+                binding: Some(String::new()),
+            },
+        ] {
+            let out = prepare(&obj, Some(&t), &installed).unwrap_err();
+            assert_eq!(out.reason(), "AdmissionPolicyStale", "{installed:?}");
+            assert!(out.refused());
+        }
+        // A new template version makes the installed policy stale.
+        let mut upgraded = template(vec![heap()]);
+        upgraded.spec.version = "1.0.1".into();
+        let mut obj = instance(serde_json::json!({}));
+        obj.spec.template_ref.version = "1.0.1".into();
+        let out = prepare(&obj, Some(&upgraded), &current(&t)).unwrap_err();
+        assert_eq!(out.reason(), "AdmissionPolicyStale");
+    }
+
+    /// One of the shipped example's files (`examples/apache-ignite`).
+    fn example<T: serde::de::DeserializeOwned>(file: &str) -> T {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/apache-ignite")
+            .join(file);
+        serde_saphyr::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn with_its_policy_current_the_example_renders() {
+        let t: AppTemplate = example("apptemplate.yaml");
+        let obj: AppInstance = example("appinstance.yaml");
+        let prepared = prepare(&obj, Some(&t), &current(&t)).unwrap();
+        assert_eq!(prepared.digest, digest(&prepared.rendered.user_data));
+        assert_eq!(prepared.machine, t.spec.machine);
+        // The same instance, the same template, no policy: refused, nothing rendered.
+        let out = prepare(&obj, Some(&t), &InstalledPolicy::default()).unwrap_err();
+        assert_eq!(out.reason(), "AdmissionPolicyMissing");
+    }
+
+    #[test]
+    fn a_policy_maps_back_to_its_template() {
+        assert_eq!(
+            template_of_policy("ingot-template-apache-ignite"),
+            Some("apache-ignite")
+        );
+        assert_eq!(
+            template_of_policy("banlieue-virtualmachine-userdata-authorization"),
+            None
+        );
     }
 
     #[test]

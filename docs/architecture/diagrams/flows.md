@@ -20,22 +20,24 @@ transitions in sequence order. The flows modelled today, from the
 
 ## AppInstance to serving VM
 
-From a customer's AppInstance to a VM that serves the vetted application (roadmap 03). Every step is built; kind proves it up to the VirtualMachine object, and the run on the lab hypervisor, under way, proves the rest.
+From a customer's AppInstance to a VM that serves the vetted application (roadmap 03). Every step is built; kind proves it up to the VirtualMachine object, and the lab hypervisor the rest.
 
 ```mermaid
 flowchart TD
     t1["1. The customer applies an AppInstance naming a template and an exact version, with values."]
-    t2["2. The controller observes it and reads the AppTemplate; a missing template or a different version stops here (TemplateNotFound, TemplateVersionMismatch)."]
-    t3["3. The validator checks the template (TemplateInvalid) and the values against it (ValuesInvalid), filling defaults."]
-    t4["4. The renderer builds the cloud-config from typed data (RenderFailed on a refusal)."]
-    t5["5. The controller writes the user-data Secret, the reader Role and RoleBinding for banlieue's controller, and the owned VirtualMachine with the rendered digest (Provisioning)."]
-    t6["6. banlieue reconciles the VirtualMachine."]
-    t7["7. banlieue reads the user-data from the Secret the VirtualMachine references."]
-    t8["8. banlieue boots the VM; cloud-init runs the user-data (WaitingForAddress until banlieue reports an address)."]
-    t9["9. First boot installs the pinned packages and artifacts and starts the workload."]
-    t10["10. The controller opens a TCP connection to the first service port until it answers (ProbeFailing until then)."]
-    t11["11. The controller writes the connection Secret and sets Ready=True with the reason Serving and the address."]
-    t1 --> t2 --> t3 --> t4 --> t5 --> t6 --> t7 --> t8 --> t9 --> t10 --> t11
+    t2["2. The API server runs the template's admission policy; values outside the template's parameters are refused before they are stored."]
+    t3["3. The controller observes it and reads the AppTemplate; a missing template or a different version stops here (TemplateNotFound, TemplateVersionMismatch)."]
+    t4["4. The controller checks the template's admission policy is installed and current (AdmissionPolicyMissing, AdmissionPolicyStale)."]
+    t5["5. The validator checks the template (TemplateInvalid) and the values against it (ValuesInvalid), filling defaults."]
+    t6["6. The renderer builds the cloud-config from typed data (RenderFailed on a refusal)."]
+    t7["7. The controller writes the user-data Secret, the reader Role and RoleBinding for banlieue's controller, and the owned VirtualMachine with the rendered digest (Provisioning)."]
+    t8["8. banlieue reconciles the VirtualMachine."]
+    t9["9. banlieue reads the user-data from the Secret the VirtualMachine references."]
+    t10["10. banlieue boots the VM; cloud-init runs the user-data (WaitingForAddress until banlieue reports an address)."]
+    t11["11. First boot installs the pinned packages and artifacts and starts the workload."]
+    t12["12. The controller opens a TCP connection to the first service port until it answers (ProbeFailing until then)."]
+    t13["13. The controller writes the connection Secret and sets Ready=True with the reason Serving and the address."]
+    t1 --> t2 --> t3 --> t4 --> t5 --> t6 --> t7 --> t8 --> t9 --> t10 --> t11 --> t12 --> t13
 ```
 
 <sub>Source: flow `flow-appinstance-to-serving-vm` in `architecture.json`.</sub>

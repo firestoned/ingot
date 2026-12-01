@@ -4,9 +4,9 @@
 # All CI logic lives here (.claude/rules/github-workflows.md): workflows install tools
 # and call these targets, and every target runs identically locally.
 
-.PHONY: all help fmt fmt-check lint test deny audit check ci-preempt sbom crds cloud-init-schema fuzz build dist dist-darwin \
+.PHONY: all help fmt fmt-check lint test deny audit check ci-preempt sbom crds policies cloud-init-schema fuzz build dist dist-darwin \
         dist-chmod image manifests release-assets release-assets-test set-version set-version-test \
-        kind-install kind-create kind-delete kind-down kind-image kind-banlieue-crds kind-deploy kind-up kind-e2e kind-e2e-reconcile \
+        kind-install kind-create kind-delete kind-down kind-image kind-banlieue-crds kind-deploy kind-up kind-e2e kind-e2e-reconcile kind-e2e-admission \
         kind-e2e-ci kind-e2e-logs calm-validate calm-diagrams docs docs-serve docs-clean clean
 
 # kind: a throwaway cluster for the live tier (docs/guides/testing.md).
@@ -92,6 +92,14 @@ ci-preempt: ## Cancel the CI runs CI_PREEMPT_EVENT supersedes (push: the merged 
 
 crds: ## Render the CRDs from their Rust types into deploy/base/crds/ (never hand-edited; a unit test fails on a stale file)
 	cargo run -q -p ingot-api --bin crdgen -- --out-dir deploy/base/crds
+
+policies: ## Generate each example template's admission policy into examples/*/admission-policy.yaml (ADR-0012; a unit test fails on a stale file)
+	@for t in examples/*/apptemplate.yaml; do \
+	  out=$$(dirname $$t)/admission-policy.yaml; \
+	  yaml=$$(cargo run -q -p ingot-cli -- template policy $$t) || exit 1; \
+	  printf '# Copyright (c) 2026 Erick Bourgeois, ingot\n# SPDX-License-Identifier: Apache-2.0\n%s\n' "$$yaml" > $$out; \
+	  echo "✓ $$out"; \
+	done
 
 manifests: ## Render deploy/base and the kind overlay with kustomize, as a check that both still build
 	@command -v kubectl >/dev/null 2>&1 || { echo "Error: kubectl not found"; exit 1; }
@@ -290,10 +298,13 @@ kind-deploy: kind-create kind-banlieue-crds ## Apply deploy/base through the kin
 
 kind-up: kind-create kind-image kind-deploy ## Cluster + the controller, ready for the live suites
 
-kind-e2e-reconcile: kind-up ## Roadmap 03 live (no VM in kind): a missing template is TemplateNotFound, out-of-bounds values ValuesInvalid
+kind-e2e-reconcile: kind-up ## Roadmap 03 live (no VM in kind): TemplateNotFound, AdmissionPolicyMissing until the policy is installed, ValuesInvalid, Provisioning
 	KUBECONFIG=$(KIND_KUBECONFIG) ./dev/kind/e2e-reconcile.sh
 
-kind-e2e: kind-e2e-reconcile ## Every live suite against kind (grows with the roadmap)
+kind-e2e-admission: kind-up ## Roadmap 01 live: the installed admission policy refuses every shared invalid case and admits the example (ADR-0012)
+	KUBECONFIG=$(KIND_KUBECONFIG) ./dev/kind/e2e-admission.sh
+
+kind-e2e: kind-e2e-reconcile kind-e2e-admission ## Every live suite against kind (grows with the roadmap)
 
 kind-e2e-ci: ## CI shape: $(KIND_E2E_SUITES), cluster state on failure, cluster deleted after
 	@rc=0; $(MAKE) --no-print-directory $(KIND_E2E_SUITES) || rc=$$?; \

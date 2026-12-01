@@ -7,8 +7,13 @@
 # everything up to the VM object is real. The controller, deployed from deploy/base, must
 # report:
 #   - an AppInstance naming a template that does not exist: Ready=False, TemplateNotFound;
-#   - an AppInstance of examples/apache-ignite/apptemplate.yaml with a value out of bounds:
-#     Ready=False, ValuesInvalid, and neither a VirtualMachine nor a user-data Secret;
+#   - before the template's admission policy is installed (ADR-0012), the example's
+#     instance and one with a value out of bounds: Ready=False, AdmissionPolicyMissing,
+#     nothing built;
+#   - once it is installed (examples/apache-ignite/admission-policy.yaml), the out-of-bounds
+#     instance, stored before the policy existed: Ready=False, ValuesInvalid, and neither a
+#     VirtualMachine nor a user-data Secret (the controller validates again whatever
+#     admission did);
 #   - the example's own AppInstance: Ready=False, Provisioning, with the Secret
 #     <name>-userdata, the Role and RoleBinding <name>-userdata-reader granting banlieue's
 #     controller `get` on it, and the VirtualMachine <name> referencing it, all owned by
@@ -22,6 +27,7 @@ set -euo pipefail
 
 kubectl="kubectl"
 template="examples/apache-ignite/apptemplate.yaml"
+policy="examples/apache-ignite/admission-policy.yaml"
 missing="dev/examples/empty-appinstance.yaml"
 invalid="dev/examples/appinstance-invalid-values.yaml"
 valid="examples/apache-ignite/appinstance.yaml"
@@ -29,11 +35,13 @@ valid="examples/apache-ignite/appinstance.yaml"
 fail() { echo "FAIL: $*"; $kubectl -n ingot-system logs deploy/ingot-controller --tail=80 || true; exit 1; }
 
 $kubectl -n ingot-system rollout status deploy/ingot-controller --timeout=120s
+# No policy yet: whatever an earlier run left is removed first.
+$kubectl delete -f "$policy" --ignore-not-found >/dev/null
 $kubectl apply -f "$template"
 $kubectl apply -f "$missing" -f "$invalid" -f "$valid"
 cleanup() {
   $kubectl delete -f "$missing" -f "$invalid" -f "$valid" --ignore-not-found --wait=false >/dev/null || true
-  $kubectl delete -f "$template" --ignore-not-found --wait=false >/dev/null || true
+  $kubectl delete -f "$policy" -f "$template" --ignore-not-found --wait=false >/dev/null || true
 }
 trap cleanup EXIT
 
@@ -65,6 +73,10 @@ expect() {
 }
 
 expect empty TemplateNotFound
+expect invalid-values AdmissionPolicyMissing
+expect orders-cache AdmissionPolicyMissing
+
+$kubectl apply -f "$policy"
 expect invalid-values ValuesInvalid
 
 # The refused value never reaches status: messages name the parameter and the rule.

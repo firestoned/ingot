@@ -198,7 +198,7 @@ spec:
 | --- | --- |
 | `templateRef.name` | The `AppTemplate`'s name |
 | `templateRef.version` | The template version, exactly as its `spec.version` states it |
-| `values` | Values for the template's parameters, by name. Any JSON value is stored as sent; the controller validates it on every reconcile. `admission_policy` in `ingot-schema` generates a CEL `ValidatingAdmissionPolicy` that would refuse it at the API server too, but nothing installs that policy yet (roadmap 01) |
+| `values` | Values for the template's parameters, by name. Any JSON value is stored as sent; the controller validates it on every reconcile, and the template's admission policy (`ingot template policy`, installed with the template, ADR-0012) refuses an invalid value at the API server before it is stored |
 
 There is no other field. An instance cannot name packages, files, images, machine classes,
 cloud-config or commands; all of that is the template's. In the example, `thinClientPort` is

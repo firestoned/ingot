@@ -163,5 +163,6 @@ nav:
       - "ADR-0009: Interim first-boot install for templates": adr/0009-interim-first-boot-install.md
       - "ADR-0010: The closed primitive set, and what a settings file refuses": adr/0010-closed-primitives-and-settings-file-refusals.md
       - "ADR-0011: The controller's VM path, and the RBAC it needs": adr/0011-the-controllers-vm-path-and-its-rbac.md
+      - "ADR-0012: The admission policy is installed with its template": adr/0012-admission-policy-installed-with-its-template.md
   - Security:
       - Threat model: security/threat-model.md

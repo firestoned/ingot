@@ -8,14 +8,15 @@ read what it reports.
 
 !!! warning "Early software"
 
-    The whole path (a VM built, probed and reported `Ready`) is implemented (roadmap 03), and its
-    first end-to-end run on a lab hypervisor is under way. A replacement is still a plain
-    delete-then-create with downtime, the data on the VM's disk does not survive it, and the
-    CEL admission policy is not installed yet: the controller is the only place values are
-    validated today. ingot never reports `Ready` before the application's port answers.
+    The whole path (a VM built, probed and reported `Ready`) is implemented (roadmap 03) and
+    proven on a lab hypervisor. A replacement is still a plain delete-then-create with
+    downtime, and the data on the VM's disk does not survive it. ingot never reports `Ready`
+    before the application's port answers.
 
 ## What you need
 
+- Kubernetes 1.30 or later: each template's values are checked at admission by a
+  `ValidatingAdmissionPolicy` (ADR-0012).
 - A Kubernetes cluster with [banlieue](https://github.com/firestoned/banlieue) installed and at
   least one hypervisor Provider registered: a lab cluster with banlieue is enough. ingot builds
   against `banlieue-api` v0.6.1 (`Cargo.toml`).
@@ -58,18 +59,28 @@ If banlieue's controller runs under another ServiceAccount, set it on the Deploy
 overlay, as `namespace/name`, through the environment variable `INGOT_BANLIEUE_CONTROLLER_SA`
 (or the flag `--banlieue-controller-sa`).
 
-## 2. Install the template
+## 2. Install the template and its admission policy
 
-An `AppTemplate` is cluster-scoped and platform-authored. Applying it is a platform action:
+An `AppTemplate` is cluster-scoped and platform-authored. Applying it is a platform action,
+and so is applying its admission policy beside it (ADR-0012): the
+`ValidatingAdmissionPolicy` and binding `ingot-template-<name>` that refuse values outside the
+template's parameters before they are stored. The controller only reads the policy, and
+reports every instance of the template `AdmissionPolicyMissing` (nothing built) until it is
+installed, or `AdmissionPolicyStale` while it is not the one generated from the template's
+current version.
 
 ```bash
 kubectl apply -f examples/apache-ignite/apptemplate.yaml
 kubectl patch apptemplate apache-ignite --type merge \
   -p '{"spec":{"machine":{"className":"<your VMClass>","imageName":"<your VMImage>"}}}'
+kubectl apply -f examples/apache-ignite/admission-policy.yaml
 kubectl get apptemplates
 ```
 
-A kustomize overlay with the same patch is the reviewable form of this for a real cluster.
+`examples/apache-ignite/admission-policy.yaml` is generated (`make policies`); for any other
+template, generate it with `ingot template policy <apptemplate.yaml>`. The machine names do
+not enter the policy, so patching them leaves it current. A kustomize overlay with the same
+patch is the reviewable form of this for a real cluster.
 
 ## 3. Request an instance
 

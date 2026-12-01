@@ -23,7 +23,9 @@ use std::fmt;
 
 use ingot_api::ParameterSpec;
 
-pub use admission::admission_policy;
+pub use admission::{
+    AdmissionPolicy, POLICY_DIGEST_ANNOTATION, admission_policy, policy_name, template_name_ok,
+};
 pub use rules::{Rule, Violation};
 
 /// A value that passed validation, in the parameter's own type.

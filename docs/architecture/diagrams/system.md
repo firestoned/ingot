@@ -41,6 +41,7 @@ flowchart LR
     service-ingot-cli["ingot CLI"]
     data-asset-apptemplate["AppTemplate"]
     data-asset-appinstance["AppInstance"]
+    data-asset-admission-policy["Admission policy"]
     data-asset-user-data-secret["User-data Secret"]
     data-asset-connection-secret["Connection Secret"]
     service-kubernetes-api["Kubernetes API"]
@@ -61,10 +62,13 @@ flowchart LR
         data-asset-appinstance
     end
     actor-customer --> data-asset-appinstance
+    service-kubernetes-api --> data-asset-admission-policy
     actor-platform-author --> data-asset-apptemplate
+    actor-platform-author --> data-asset-admission-policy
     actor-platform-author --> service-ingot-cli
     actor-customer --> system-app-vm
     service-ingot-controller -->|HTTPS| service-kubernetes-api
+    service-ingot-controller --> data-asset-admission-policy
     service-ingot-controller --> service-ingot-validator
     service-ingot-controller --> service-ingot-renderer
     service-ingot-cli --> service-ingot-validator

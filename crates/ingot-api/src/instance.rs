@@ -47,7 +47,12 @@ pub struct AppInstanceSpec {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TemplateRef {
-    /// The `AppTemplate`'s name.
+    /// The `AppTemplate`'s name: a DNS subdomain, as every object name is. The controller
+    /// builds request paths and the admission policy's name from it (ADR-0012).
+    #[schemars(
+        length(min = 1, max = 253),
+        regex(pattern = r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")
+    )]
     pub name: String,
     /// The template version, exactly as the template's `spec.version` states it.
     pub version: String,

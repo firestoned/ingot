@@ -3,13 +3,14 @@
 
 # 01: Schema and validation (A1)
 
-**Status: in progress.** The parameter types, the validator (`check_template`,
-`validate`, `Schema`), its property tests, the injection corpus and a cargo-fuzz target
-are done (`crates/ingot-schema`, `fuzz/`, `make fuzz`). `admission_policy` generates the
-ValidatingAdmissionPolicy and binding (CEL) per template, but nothing installs it yet: the
-controller or `deploy/` must, and the kind admission suite follows. Pattern syntax that
+**Status: in progress; exit criterion met 2026-11-30.** The parameter types, the validator
+(`check_template`, `validate`, `Schema`), its property tests, the injection corpus and a
+cargo-fuzz target are done (`crates/ingot-schema`, `fuzz/`, `make fuzz`). The admission
+policy is installed with its template (ADR-0012): `ingot template policy` prints it, the
+controller refuses to build until it is installed and current, and the kind tier proves
+every shared invalid case refused by both (`make kind-e2e-admission`). Pattern syntax that
 differs between Rust's `regex` and RE2 (`\d`, `\w`, `\s`, `\b`, the `x` flag) is refused,
-and so is a `List` of `Bool`.
+and so is a `List` of `Bool`. Open: an ADR for the parameter vocabulary, and fuzzing in CI.
 
 ## Scope
 
@@ -37,12 +38,14 @@ the injection corpus exists, because it is the regression suite for every later 
 - [x] Generated CEL admission policy (`ValidatingAdmissionPolicy` and binding) per
       template version, from the same schema the validator reads
       (`crates/ingot-schema/src/admission.rs`)
-- [ ] The admission policy installed for each template (by the controller or `deploy/`), so
-      invalid values are refused at admission
+- [x] The admission policy installed for each template, so invalid values are refused at
+      admission: installed with the template, checked (never written) by the controller
+      (ADR-0012)
 - [x] The controller re-validates every AppInstance before rendering, whatever admission
       said; a failure sets a condition with the violations and renders nothing
-- [ ] One set of invalid inputs fed to both the admission policy (kind) and the
+- [x] One set of invalid inputs fed to both the admission policy (kind) and the
       validator (unit), so the two cannot drift
+      (`dev/examples/apache-ignite-invalid-values.json`)
 - [x] Property tests (proptest): arbitrary values never panic; accepted values satisfy
       every bound; locked values can never be overridden
 - [x] Fuzzing (cargo-fuzz) on the validator (`make fuzz`): one target, `validate`, with a

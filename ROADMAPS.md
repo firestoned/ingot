@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Roadmaps
@@ -9,11 +9,11 @@ the same commit that changes a roadmap item's state.
 
 ## Scope and principles
 
-ingot turns a typed customer request into a VM that runs a vetted application and is
+quartier turns a typed customer request into a VM that runs a vetted application and is
 rebuilt weekly, with no customer-written cloud-config anywhere in the path. It is a
 separate Rust controller that creates VMs through banlieue.
 
-- **One-way dependency.** ingot is a client of banlieue's VirtualMachine API; banlieue
+- **One-way dependency.** quartier is a client of banlieue's VirtualMachine API; banlieue
   stays generic and never learns about apps.
 - **Trusted template, untrusted instance.** An AppTemplate is platform-authored,
   versioned code; an AppInstance is customer data, validated against the template's
@@ -40,7 +40,7 @@ focused: S is 1 to 2 weeks, M is 3 to 4, L is 6 or more.
 | # | Milestone | Roadmap | Size | Status | Detail |
 | --- | --- | --- | --- | --- | --- |
 | 00 | A0 | Foundations | S | ✅ done | [00-a0-foundations.md](.github/community/00-a0-foundations.md) |
-| 01 | A1 | Schema and validation | M | 🔶 in progress (validator, property tests and fuzzing done; the admission policy is generated, not yet installed) | [01-a1-schema-and-validation.md](.github/community/01-a1-schema-and-validation.md) |
+| 01 | A1 | Schema and validation | M | 🔶 in progress (exit criterion met 2026-11-30: invalid values refused at admission by the template's installed policy and again in the controller, ADR-0012; open: the parameter-vocabulary ADR, fuzzing in CI) | [01-a1-schema-and-validation.md](.github/community/01-a1-schema-and-validation.md) |
 | 02 | A2 | Renderer | L | 🔶 in progress (golden tests and the injection corpus for the Ignite template, `cloud-init schema` in CI; settings-file ingest not started) | [02-a2-renderer.md](.github/community/02-a2-renderer.md) |
 | 03 | A3 | Single VM end to end | M | 🔶 in progress (exit criterion met on the lab hypervisor 2026-11-30: an Ignite instance `Serving`, a value change replaced and served again; open: the threat-model items in ADR-0011) | [03-a3-single-vm-end-to-end.md](.github/community/03-a3-single-vm-end-to-end.md) |
 | 04 | A4 | Lifecycle | L | ⛔ not started | [04-a4-lifecycle.md](.github/community/04-a4-lifecycle.md) |

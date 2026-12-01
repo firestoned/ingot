@@ -1,0 +1,44 @@
+---
+source: crates/quartier-render/src/ignite.rs
+expression: "w.units[1].to_unit_file().unwrap()"
+---
+[Unit]
+Description=Activate the Apache Ignite node once it answers (quartier)
+Wants=network-online.target
+After=network-online.target ignite.service
+Requires=ignite.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=ignite
+Group=ignite
+ExecStart="/opt/ignite/apache-ignite-2.17.0-bin/bin/control.sh" "--host" "127.0.0.1" "--port" "10800" "--set-state" "ACTIVE" "--yes"
+Environment="IGNITE_HOME=/opt/ignite/apache-ignite-2.17.0-bin"
+Environment="IGNITE_WORK_DIR=/var/lib/ignite/work"
+Environment="CONTROL_JVM_OPTS=-Xms64m -Xmx256m -Djava.net.preferIPv4Stack=true"
+WorkingDirectory=/var/lib/ignite
+Restart=on-failure
+RestartSec=10
+ReadWritePaths=/var/lib/ignite
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

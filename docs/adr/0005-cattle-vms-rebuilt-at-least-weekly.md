@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0005: Cattle VMs, rebuilt at least weekly
@@ -14,7 +14,7 @@ mechanisms are three sets of bugs.
 
 ## Decision
 
-Every VM ingot creates is immutable and disposable.
+Every VM quartier creates is immutable and disposable.
 
 1. **Nothing changes a running VM.** No in-place configuration push, no in-guest agent, no
    package upgrade after first boot. A VM is the output of one render of one template version.

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0004: No string-template engine
@@ -15,7 +15,7 @@ the renderer means a customer value becomes root code on first boot.
 
 ## Decision
 
-ingot has no general string-template engine, and none may be added.
+quartier has no general string-template engine, and none may be added.
 
 1. **Every output format is built as typed data and serialized.** The renderer builds a Rust
    value for the document (the cloud-config, the Ignite settings, later the collector
@@ -35,6 +35,6 @@ ingot has no general string-template engine, and none may be added.
 - The renderer is more code than a template file would be, and a new workload kind is a Rust
   builder, reviewed and tested, not a text file.
 - Escaping bugs become serializer bugs, which are found once and fixed for every template.
-- The injection corpus (`crates/ingot-testkit/src/injection.rs`) is checked against the
+- The injection corpus (`crates/quartier-testkit/src/injection.rs`) is checked against the
   *parsed* output: a hostile value must appear only where its slot puts it, byte for byte.
 - Rendered cloud-config is checked with `cloud-init schema` in CI.

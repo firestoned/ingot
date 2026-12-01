@@ -21,8 +21,8 @@ the diagram shows the *target* architecture so contributors and users have
 one canonical picture, and labels such a node with its status. The nodes so
 marked today, if any:
 
-- `service-ingot-validator` (in-progress)
-- `service-ingot-renderer` (in-progress)
+- `service-quartier-validator` (in-progress)
+- `service-quartier-renderer` (in-progress)
 - `system-app-vm` (in-progress)
 - `service-openbao` (planned)
 - `service-spire` (planned)
@@ -34,13 +34,14 @@ marked today, if any:
 flowchart LR
     actor-customer["Customer"]
     actor-platform-author["Platform template author"]
-    system-ingot["ingot"]
-    service-ingot-controller["ingot controller"]
-    service-ingot-validator["Validator (ingot-schema) (in-progress)"]
-    service-ingot-renderer["Renderer (ingot-render) (in-progress)"]
-    service-ingot-cli["ingot CLI"]
+    system-quartier["quartier"]
+    service-quartier-controller["quartier controller"]
+    service-quartier-validator["Validator (quartier-schema) (in-progress)"]
+    service-quartier-renderer["Renderer (quartier-render) (in-progress)"]
+    service-quartier-cli["quartier CLI"]
     data-asset-apptemplate["AppTemplate"]
     data-asset-appinstance["AppInstance"]
+    data-asset-admission-policy["Admission policy"]
     data-asset-user-data-secret["User-data Secret"]
     data-asset-connection-secret["Connection Secret"]
     service-kubernetes-api["Kubernetes API"]
@@ -52,36 +53,39 @@ flowchart LR
     service-otel-gateway["OTEL gateway (planned)"]
     service-image-pipeline["Image pipeline (planned)"]
     service-template-registry["Template registry (planned)"]
-    subgraph sg_system-ingot [System Ingot]
-        service-ingot-controller
-        service-ingot-validator
-        service-ingot-renderer
-        service-ingot-cli
+    subgraph sg_system-quartier [System Quartier]
+        service-quartier-controller
+        service-quartier-validator
+        service-quartier-renderer
+        service-quartier-cli
         data-asset-apptemplate
         data-asset-appinstance
     end
     actor-customer --> data-asset-appinstance
+    service-kubernetes-api --> data-asset-admission-policy
     actor-platform-author --> data-asset-apptemplate
-    actor-platform-author --> service-ingot-cli
+    actor-platform-author --> data-asset-admission-policy
+    actor-platform-author --> service-quartier-cli
     actor-customer --> system-app-vm
-    service-ingot-controller -->|HTTPS| service-kubernetes-api
-    service-ingot-controller --> service-ingot-validator
-    service-ingot-controller --> service-ingot-renderer
-    service-ingot-cli --> service-ingot-validator
-    service-ingot-cli --> service-ingot-renderer
-    service-ingot-controller --> data-asset-user-data-secret
+    service-quartier-controller -->|HTTPS| service-kubernetes-api
+    service-quartier-controller --> data-asset-admission-policy
+    service-quartier-controller --> service-quartier-validator
+    service-quartier-controller --> service-quartier-renderer
+    service-quartier-cli --> service-quartier-validator
+    service-quartier-cli --> service-quartier-renderer
+    service-quartier-controller --> data-asset-user-data-secret
     system-banlieue --> data-asset-user-data-secret
-    service-ingot-controller --> data-asset-connection-secret
+    service-quartier-controller --> data-asset-connection-secret
     actor-customer --> data-asset-connection-secret
     system-banlieue -->|HTTPS| service-kubernetes-api
     system-banlieue --> system-app-vm
     system-app-vm -->|HTTPS| service-artifact-hosts
-    service-ingot-controller -->|TCP| system-app-vm
-    service-ingot-controller -->|HTTPS| service-openbao
+    service-quartier-controller -->|TCP| system-app-vm
+    service-quartier-controller -->|HTTPS| service-openbao
     system-app-vm -->|mTLS| service-spire
     system-app-vm -->|mTLS| service-otel-gateway
     service-image-pipeline --> system-banlieue
-    service-ingot-controller -->|HTTPS| service-template-registry
+    service-quartier-controller -->|HTTPS| service-template-registry
 ```
 
 <sub>Source: nodes and relationships in `architecture.json`.</sub>

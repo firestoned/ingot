@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Supply-chain gate (roadmap "Rust workspace and engineering gates"): permissive or
@@ -37,6 +37,6 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
-  # banlieue-api, pinned to a release tag once ingot-banlieue depends on it (roadmap 03).
+  # banlieue-api, pinned to a release tag once quartier-banlieue depends on it (roadmap 03).
   "https://github.com/firestoned/banlieue",
 ]

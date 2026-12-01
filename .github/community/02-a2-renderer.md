@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 02: Renderer (A2)
@@ -24,7 +24,7 @@ structured data, claims and conflict checks, settings-file ingest for one format
 
 ## Tasks
 
-- [x] Closed primitives in `ingot-render`: `file`, `directory`, `unit`, `user`,
+- [x] Closed primitives in `quartier-render`: `file`, `directory`, `unit`, `user`,
       `artifact` (digest-pinned); nothing else can appear in output
 - [x] cloud-config built from typed structures and serialized; no string templates, no
       `runcmd` built from customer values
@@ -36,14 +36,14 @@ structured data, claims and conflict checks, settings-file ingest for one format
       re-serialize with the typed serializer (quick-xml for Ignite XML)
 - [x] Rendered cloud-config checked with `cloud-init schema` in CI
 - [x] Golden snapshots (insta) for one template version
-- [x] Injection corpus in `ingot-testkit` (shell metacharacters, YAML and XML tricks,
+- [x] Injection corpus in `quartier-testkit` (shell metacharacters, YAML and XML tricks,
       cloud-config directives, path traversal, control bytes) run through validator and
       renderer on every change; every entry rejected or inert in its slot
 - [ ] Property tests (proptest): rendering is deterministic, parse(render(x)) recovers x
       (done: determinism as a unit test, and properties that an admitted `clusterName`
       changes only its own slot and an arbitrary string is refused or inert)
 - [ ] Fuzzing (cargo-fuzz) on the renderer and the settings ingest
-- [x] `ingot template render --dry-run` in the CLI over the same code
+- [x] `quartier template render --dry-run` in the CLI over the same code
 - [ ] ADRs for the primitive set and the settings format; threat-model pass (ADR-0010 covers
       the primitive set and Spring XML's refusals, with a threat-model pass; the ADR for
       ingesting an uploaded settings file comes with that work)

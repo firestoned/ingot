@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Roadmap 03 (A3) live, the part kind can prove: kind runs no hypervisor (only banlieue's
@@ -7,8 +7,13 @@
 # everything up to the VM object is real. The controller, deployed from deploy/base, must
 # report:
 #   - an AppInstance naming a template that does not exist: Ready=False, TemplateNotFound;
-#   - an AppInstance of examples/apache-ignite/apptemplate.yaml with a value out of bounds:
-#     Ready=False, ValuesInvalid, and neither a VirtualMachine nor a user-data Secret;
+#   - before the template's admission policy is installed (ADR-0012), the example's
+#     instance and one with a value out of bounds: Ready=False, AdmissionPolicyMissing,
+#     nothing built;
+#   - once it is installed (examples/apache-ignite/admission-policy.yaml), the out-of-bounds
+#     instance, stored before the policy existed: Ready=False, ValuesInvalid, and neither a
+#     VirtualMachine nor a user-data Secret (the controller validates again whatever
+#     admission did);
 #   - the example's own AppInstance: Ready=False, Provisioning, with the Secret
 #     <name>-userdata, the Role and RoleBinding <name>-userdata-reader granting banlieue's
 #     controller `get` on it, and the VirtualMachine <name> referencing it, all owned by
@@ -22,18 +27,21 @@ set -euo pipefail
 
 kubectl="kubectl"
 template="examples/apache-ignite/apptemplate.yaml"
+policy="examples/apache-ignite/admission-policy.yaml"
 missing="dev/examples/empty-appinstance.yaml"
 invalid="dev/examples/appinstance-invalid-values.yaml"
 valid="examples/apache-ignite/appinstance.yaml"
 
-fail() { echo "FAIL: $*"; $kubectl -n ingot-system logs deploy/ingot-controller --tail=80 || true; exit 1; }
+fail() { echo "FAIL: $*"; $kubectl -n quartier-system logs deploy/quartier-controller --tail=80 || true; exit 1; }
 
-$kubectl -n ingot-system rollout status deploy/ingot-controller --timeout=120s
+$kubectl -n quartier-system rollout status deploy/quartier-controller --timeout=120s
+# No policy yet: whatever an earlier run left is removed first.
+$kubectl delete -f "$policy" --ignore-not-found >/dev/null
 $kubectl apply -f "$template"
 $kubectl apply -f "$missing" -f "$invalid" -f "$valid"
 cleanup() {
   $kubectl delete -f "$missing" -f "$invalid" -f "$valid" --ignore-not-found --wait=false >/dev/null || true
-  $kubectl delete -f "$template" --ignore-not-found --wait=false >/dev/null || true
+  $kubectl delete -f "$policy" -f "$template" --ignore-not-found --wait=false >/dev/null || true
 }
 trap cleanup EXIT
 
@@ -65,6 +73,10 @@ expect() {
 }
 
 expect empty TemplateNotFound
+expect invalid-values AdmissionPolicyMissing
+expect orders-cache AdmissionPolicyMissing
+
+$kubectl apply -f "$policy"
 expect invalid-values ValuesInvalid
 
 # The refused value never reaches status: messages name the parameter and the rule.
@@ -78,7 +90,7 @@ expect orders-cache Provisioning built
 uid=$($kubectl -n default get appinstance orders-cache -o jsonpath='{.metadata.uid}')
 digest=$($kubectl -n default get appinstance orders-cache -o jsonpath='{.status.renderedDigest}')
 vm_owner=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].uid}')
-vm_digest=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.annotations.ingot\.io/rendered-digest}')
+vm_digest=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.annotations.quartier\.io/rendered-digest}')
 vm_secret=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.spec.userData.secretRef.name}/{.spec.userData.secretRef.key}')
 secret_owner=$($kubectl -n default get secret orders-cache-userdata -o jsonpath='{.metadata.ownerReferences[?(@.controller==true)].uid}')
 userdata=$($kubectl -n default get secret orders-cache-userdata -o jsonpath='{.data.userdata}' | base64 -d)
@@ -109,7 +121,7 @@ done
 echo "PASS: the user-data Secret, Role and RoleBinding are owned by the instance and the VM"
 
 # kind runs no banlieue controller: a finalizer stands in for banlieue.io/virtualmachine.
-$kubectl -n default patch virtualmachine.banlieue.io orders-cache --type=merge -p '{"metadata":{"finalizers":["test.ingot.io/hold"]}}' >/dev/null
+$kubectl -n default patch virtualmachine.banlieue.io orders-cache --type=merge -p '{"metadata":{"finalizers":["test.quartier.io/hold"]}}' >/dev/null
 $kubectl -n default delete appinstance orders-cache --wait=true --timeout=60s
 for _ in $(seq 1 30); do
   deleting=$($kubectl -n default get virtualmachine.banlieue.io orders-cache -o jsonpath='{.metadata.deletionTimestamp}' 2>/dev/null || true)

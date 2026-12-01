@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # The controller's own namespace. Pod Security `restricted` is enforced: the pod is
@@ -6,7 +6,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: ingot-system
+  name: quartier-system
   labels:
-    app.kubernetes.io/name: ingot
+    app.kubernetes.io/name: quartier
     pod-security.kubernetes.io/enforce: restricted

@@ -1,10 +1,10 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 
 [tool.poetry]
-name = "ingot-docs"
+name = "quartier-docs"
 version = "0.1.0"
-description = "Documentation dependencies for ingot - vetted applications on banlieue VMs, rebuilt weekly"
+description = "Documentation dependencies for quartier - vetted applications on banlieue VMs, rebuilt weekly"
 license = "Apache-2.0"
 package-mode = false
 

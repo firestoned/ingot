@@ -1,12 +1,12 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
-# ingot documentation, MkDocs Material. The source is the docs/ tree in place
+# quartier documentation, MkDocs Material. The source is the docs/ tree in place
 # (docs_dir below), so the paths the project rules reference (docs/adr,
 # docs/security/threat-model.md, docs/architecture) stay canonical.
 
-site_name: ingot, vetted applications on banlieue VMs
-site_url: https://firestoned.github.io/ingot/
+site_name: quartier, vetted applications on banlieue VMs
+site_url: https://firestoned.github.io/quartier/
 site_description: >-
   A Kubernetes controller that turns a customer's typed AppInstance into a
   banlieue VirtualMachine running a vetted application from a platform-authored
@@ -14,8 +14,8 @@ site_description: >-
   rebuilds it at least weekly.
 site_author: Erick Bourgeois
 
-repo_url: https://github.com/firestoned/ingot
-repo_name: firestoned/ingot
+repo_url: https://github.com/firestoned/quartier
+repo_name: firestoned/quartier
 edit_uri: edit/main/docs/
 
 docs_dir: docs
@@ -135,8 +135,8 @@ markdown_extensions:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/firestoned/ingot
-      name: ingot on GitHub
+      link: https://github.com/firestoned/quartier
+      name: quartier on GitHub
   generator: true
 
 nav:
@@ -163,5 +163,6 @@ nav:
       - "ADR-0009: Interim first-boot install for templates": adr/0009-interim-first-boot-install.md
       - "ADR-0010: The closed primitive set, and what a settings file refuses": adr/0010-closed-primitives-and-settings-file-refusals.md
       - "ADR-0011: The controller's VM path, and the RBAC it needs": adr/0011-the-controllers-vm-path-and-its-rbac.md
+      - "ADR-0012: The admission policy is installed with its template": adr/0012-admission-policy-installed-with-its-template.md
   - Security:
       - Threat model: security/threat-model.md

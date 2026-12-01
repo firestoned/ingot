@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 13: Authoring kit (C0)
@@ -7,7 +7,7 @@
 
 ## Scope
 
-Template spec, `ingot template lint` and `render --dry-run`, golden-test harness,
+Template spec, `quartier template lint` and `render --dry-run`, golden-test harness,
 templates published as signed OCI artifacts with semver and a license field.
 
 **Size:** M (3 to 4 weeks, one engineer working focused).
@@ -20,8 +20,8 @@ templates published as signed OCI artifacts with semver and a license field.
 
 - [ ] Template spec documented: parameters, primitives, claims, readable files for the
       login accounts, state class (stateless, volume-backed or clustered), license field
-- [ ] `ingot template lint`: schema, claims, locked values, license on the allow-list
-- [ ] `ingot render --dry-run`: the same renderer as the controller, offline
+- [ ] `quartier template lint`: schema, claims, locked values, license on the allow-list
+- [ ] `quartier render --dry-run`: the same renderer as the controller, offline
 - [ ] Golden-test harness: insta snapshots per template version, the injection corpus run
       over every parameter, one command for an author
 - [ ] Publish as signed OCI artifacts with semver; the controller accepts templates only

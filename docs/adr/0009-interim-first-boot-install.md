@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0009: Interim first-boot install for templates
@@ -24,7 +24,7 @@ Until roadmap 08 delivers per-template images, a template installs its applicati
    checked against a SHA-512 the template pins before anything uses them; a mismatch fails the
    boot.
 4. Nothing else is fetched at boot. The commands that install and start the workload are fixed by
-   its builder in `ingot-render` (ADR-0004).
+   its builder in `quartier-render` (ADR-0004).
 
 ## Consequences
 

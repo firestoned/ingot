@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Authoring templates
@@ -11,12 +11,13 @@ described field by field in [Templates and instances](../design/templates.md).
 
 ## The layout
 
-A template is a directory with two files. `examples/apache-ignite/` is the reference:
+A template is a directory with three files. `examples/apache-ignite/` is the reference:
 
 ```
 examples/apache-ignite/
-├── apptemplate.yaml   the AppTemplate
-└── appinstance.yaml   an AppInstance that uses it; its spec.values are what the dry run renders with
+├── apptemplate.yaml        the AppTemplate
+├── admission-policy.yaml   its generated admission policy (make policies), installed with it
+└── appinstance.yaml        an AppInstance that uses it; its spec.values are what the dry run renders with
 ```
 
 `make cloud-init-schema` and the CI job that runs it pick up every `examples/*/apptemplate.yaml`
@@ -40,7 +41,7 @@ and render it with the `appinstance.yaml` beside it, so keep both names.
   exporter endpoint). A locked parameter needs a default.
 - **Every parameter has a default or is required.** The template is refused otherwise.
 
-What a parameter becomes on the VM is decided by the workload builder in `ingot-render`, not by
+What a parameter becomes on the VM is decided by the workload builder in `quartier-render`, not by
 the template: there is no string template to write
 ([ADR-0004](../adr/0004-no-string-template-engine.md)).
 
@@ -54,10 +55,10 @@ it. A new upstream release is a new template version with a new pin.
 ## Lint
 
 ```bash
-cargo run -q -p ingot-cli -- template lint examples/apache-ignite/apptemplate.yaml
+cargo run -q -p quartier-cli -- template lint examples/apache-ignite/apptemplate.yaml
 ```
 
-`lint` takes one `AppTemplate` file (`apiVersion: ingot.io/v1alpha1`, `kind: AppTemplate`; any
+`lint` takes one `AppTemplate` file (`apiVersion: quartier.io/v1alpha1`, `kind: AppTemplate`; any
 other kind is refused) and runs the same `check_template` the controller runs: names, types and
 the fields allowed for each, defaults that pass their own rules, locked parameters with a
 default, bounded strings and lists, portable patterns. It exits non-zero listing every problem it
@@ -67,7 +68,7 @@ version.
 ## Render, without a cluster
 
 ```bash
-cargo run -q -p ingot-cli -- template render examples/apache-ignite/apptemplate.yaml \
+cargo run -q -p quartier-cli -- template render examples/apache-ignite/apptemplate.yaml \
   --values examples/apache-ignite/appinstance.yaml --dry-run
 ```
 
@@ -86,16 +87,33 @@ Check the result against cloud-init's own schema, as CI does (the `generated` jo
 make cloud-init-schema
 ```
 
+## Admission policy
+
+```bash
+cargo run -q -p quartier-cli -- template policy examples/apache-ignite/apptemplate.yaml
+make policies   # regenerates every examples/*/admission-policy.yaml
+```
+
+`policy` prints the `ValidatingAdmissionPolicy` and binding `quartier-template-<name>` that
+enforce the template's parameters on the API server, in CEL, before an `AppInstance` is stored
+(ADR-0012). It is generated from the same parameter list the validator reads, refuses with a
+fixed message naming the parameter and rule (never the value), and fails closed. Both objects
+carry `quartier.io/policy-digest`; the controller generates the same pair itself and builds
+nothing for the template's instances until the installed one carries the same digest
+(`AdmissionPolicyMissing`, `AdmissionPolicyStale`). So a new template version means a new
+policy, applied with it, and the policy is never edited by hand. A unit test fails when a
+committed `admission-policy.yaml` is stale.
+
 ## Test
 
 Each template gets golden snapshots of its rendered output per version (insta, in
-`crates/ingot-render/src/snapshots/`), and runs the injection corpus
-(`crates/ingot-testkit/src/injection.rs`) through every string slot on every change
-([Testing tiers](testing.md)). `crates/ingot-render/tests/ignite_example.rs` also renders the
+`crates/quartier-render/src/snapshots/`), and runs the injection corpus
+(`crates/quartier-testkit/src/injection.rs`) through every string slot on every change
+([Testing tiers](testing.md)). `crates/quartier-render/tests/ignite_example.rs` also renders the
 shipped example files themselves. A template is not done until all of them pass in `make check`.
 
 ## Publish
 
-`ingot template publish` (signed OCI artifacts with semver and a license field, admitted from an
+`quartier template publish` (signed OCI artifacts with semver and a license field, admitted from an
 allow-listed registry) is roadmap 13 and exits non-zero until then. Today a template is applied
 with `kubectl apply -f`, a platform action.

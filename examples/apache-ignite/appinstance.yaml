@@ -1,10 +1,10 @@
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # A customer's single-node Ignite. Customer data, untrusted (ADR-0003): every value is
 # checked against the apache-ignite template's parameters and nothing else. Unset
 # parameters take the template's defaults; thinClientPort is locked and cannot be set.
-apiVersion: ingot.io/v1alpha1
+apiVersion: quartier.io/v1alpha1
 kind: AppInstance
 metadata:
   name: orders-cache

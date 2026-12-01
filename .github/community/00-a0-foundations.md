@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 00: Foundations (A0)
@@ -22,10 +22,10 @@ with cargo-deny and clippy.
 
 ## Tasks
 
-- [x] Cargo workspace with the seven crates (`ingot-api`, `ingot-schema`, `ingot-render`,
-      `ingot-banlieue`, `ingot-controller`, `ingot-cli`, `ingot-testkit`), workspace lints
+- [x] Cargo workspace with the seven crates (`quartier-api`, `quartier-schema`, `quartier-render`,
+      `quartier-banlieue`, `quartier-controller`, `quartier-cli`, `quartier-testkit`), workspace lints
       (`unsafe_code = "forbid"`, clippy pedantic), `rust-toolchain.toml`, `rustfmt.toml`
-- [x] `AppTemplate` and `AppInstance` types in `ingot-api` (kube derive, schemars), no logic
+- [x] `AppTemplate` and `AppInstance` types in `quartier-api` (kube derive, schemars), no logic
 - [x] `make crds` renders `deploy/base/crds/` from the types; a unit test and the e2e
       workflow's `generated` job fail on a stale file
 - [x] `deploy/base` (namespace, ServiceAccount, RBAC, Deployment, CRDs) as raw manifests
@@ -51,7 +51,7 @@ None. Starts together with roadmap 01 (A1) and roadmap 07 (B1).
 
 ## Risks and open questions
 
-- kube's major follows `banlieue-api` once `ingot-banlieue` depends on it (roadmap 03):
+- kube's major follows `banlieue-api` once `quartier-banlieue` depends on it (roadmap 03):
   two kube majors in one graph leave banlieue's CRD types without `kube::Resource` for
-  ingot's. Pin both together, by hand.
+  quartier's. Pin both together, by hand.
 - Team size and start date are open, so the sizes are not yet calendar dates.

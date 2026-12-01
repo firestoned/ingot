@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # 11: Observability gateway (B5)
@@ -36,5 +36,5 @@ on the AppInstance). Roadmap 14 (C1) is the agent that sends to it.
 ## Risks and open questions
 
 - Open: who owns the gateway on the Kubernetes side, and what are its service levels?
-- Boot status must travel without an in-guest agent of ingot's own (out of scope): it
+- Boot status must travel without an in-guest agent of quartier's own (out of scope): it
   rides the OTEL agent or a banlieue status field.

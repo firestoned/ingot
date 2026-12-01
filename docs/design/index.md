@@ -1,9 +1,9 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Design
 
-How ingot is built, part by part. The other sections answer different questions:
+How quartier is built, part by part. The other sections answer different questions:
 
 | Section | Answers |
 | --- | --- |
@@ -23,26 +23,26 @@ shell around them.
 
 | Crate | Responsibility | Pure | Roadmap |
 | --- | --- | --- | --- |
-| `ingot-api` | `AppTemplate` and `AppInstance` types (kube derive, schemars), CRD generation (`make crds`), no logic | yes | 00 |
-| `ingot-schema` | Parameter types, bounds, patterns, locked values; `check_template`, `validate` (which alone builds a `Validated`) and `Schema` (a parameter list compiled once); `admission_policy`, which generates a `ValidatingAdmissionPolicy` and its binding in CEL from a template | yes, `forbid(unsafe_code)` | 01 |
-| `ingot-render` | Closed primitives (file, directory, user, unit, artifact, package; [ADR-0010](../adr/0010-closed-primitives-and-settings-file-refusals.md)), the Ignite workload builder, cloud-config and Spring XML from typed data, claims and conflict checks | yes, `forbid(unsafe_code)` | 02 |
-| `ingot-banlieue` | The typed client for banlieue's `VirtualMachine` API on the pinned `banlieue-api`; the only crate that knows banlieue's types ([ADR-0002](../adr/0002-separate-project-one-way-client-of-banlieue.md)). Its `banlieue-crds` binary renders banlieue's CRD for the kind tier | no | 03 |
-| `ingot-controller` | The reconciler on the kube-rs runtime: fetch, validate, render, create, probe, status (`lib.rs`); every decision a pure function (`decide.rs`); the Secrets, Role and RoleBinding it writes (`objects.rs`); later lifecycle and rolling replacement | no | 00, 03, 04 |
-| `ingot-cli` | The `ingot` binary for template authors: `template lint` and `template render --dry-run` over files; `template publish` refuses until roadmap 13 | no | 13 |
-| `ingot-testkit` | The injection corpus (golden snapshots live beside the renderer, in `crates/ingot-render/src/snapshots/`); a dev-dependency only, never in a shipped binary | yes | 01, 02 |
+| `quartier-api` | `AppTemplate` and `AppInstance` types (kube derive, schemars), CRD generation (`make crds`), no logic | yes | 00 |
+| `quartier-schema` | Parameter types, bounds, patterns, locked values; `check_template`, `validate` (which alone builds a `Validated`) and `Schema` (a parameter list compiled once); `admission_policy`, which generates a `ValidatingAdmissionPolicy` and its binding in CEL from a template | yes, `forbid(unsafe_code)` | 01 |
+| `quartier-render` | Closed primitives (file, directory, user, unit, artifact, package; [ADR-0010](../adr/0010-closed-primitives-and-settings-file-refusals.md)), the Ignite workload builder, cloud-config and Spring XML from typed data, claims and conflict checks | yes, `forbid(unsafe_code)` | 02 |
+| `quartier-banlieue` | The typed client for banlieue's `VirtualMachine` API on the pinned `banlieue-api`; the only crate that knows banlieue's types ([ADR-0002](../adr/0002-separate-project-one-way-client-of-banlieue.md)). Its `banlieue-crds` binary renders banlieue's CRD for the kind tier | no | 03 |
+| `quartier-controller` | The reconciler on the kube-rs runtime: fetch, validate, render, create, probe, status (`lib.rs`); every decision a pure function (`decide.rs`); the Secrets, Role and RoleBinding it writes (`objects.rs`); later lifecycle and rolling replacement | no | 00, 03, 04 |
+| `quartier-cli` | The `quartier` binary for template authors: `template lint` and `template render --dry-run` over files; `template publish` refuses until roadmap 13 | no | 13 |
+| `quartier-testkit` | The injection corpus (golden snapshots live beside the renderer, in `crates/quartier-render/src/snapshots/`); a dev-dependency only, never in a shipped binary | yes | 01, 02 |
 
-The dependency graph points one way: the controller and the CLI depend on `ingot-render`, which
-depends on `ingot-schema`, which depends on `ingot-api`. Only the controller depends on
-`ingot-banlieue`. The CLI and the controller share the same validator and renderer, so what
-`ingot template render --dry-run` prints is what the controller would put in the Secret.
+The dependency graph points one way: the controller and the CLI depend on `quartier-render`, which
+depends on `quartier-schema`, which depends on `quartier-api`. Only the controller depends on
+`quartier-banlieue`. The CLI and the controller share the same validator and renderer, so what
+`quartier template render --dry-run` prints is what the controller would put in the Secret.
 
 ## From AppInstance to serving VM
 
 ```mermaid
 flowchart LR
   inst["AppInstance<br/>(customer namespace)"] --> fetch["fetch AppTemplate<br/>name + version"]
-  fetch --> val["ingot-schema<br/>validate"]
-  val --> ren["ingot-render<br/>render"]
+  fetch --> val["quartier-schema<br/>validate"]
+  val --> ren["quartier-render<br/>render"]
   ren --> sec["Secret<br/>instance-userdata"]
   sec --> rbac["Role + RoleBinding<br/>instance-userdata-reader"]
   rbac --> vm["banlieue<br/>VirtualMachine"]
@@ -55,16 +55,16 @@ flowchart LR
 1. **Fetch.** The controller reads the `AppTemplate` named by `spec.templateRef.name` and checks
    that its `spec.version` equals `spec.templateRef.version` exactly. An instance never floats to
    a newer template version; an upgrade is an edit to the instance, and a replacement.
-2. **Validate.** `ingot-schema` checks the template's own parameter list, then the instance's
+2. **Validate.** `quartier-schema` checks the template's own parameter list, then the instance's
    `values` against it: unknown keys refused, types, bounds, patterns, lengths, list sizes,
    required parameters present, locked parameters equal to their default. Defaults fill what the
    instance did not set. The result is a `Validated`, which only the validator can build.
-3. **Render.** `ingot-render` builds the cloud-config for the template's workload kind from the
+3. **Render.** `quartier-render` builds the cloud-config for the template's workload kind from the
    `Validated` values and a context of names the controller owns (namespace, name, hostname), and
    returns the user-data and the service ports. No customer value is interpolated into a string
    ([ADR-0004](../adr/0004-no-string-template-engine.md)).
 4. **Create.** If a `VirtualMachine` for the instance exists and was built from other
-   user-data (its `ingot.io/rendered-digest` annotation), another class or another image, the
+   user-data (its `quartier.io/rendered-digest` annotation), another class or another image, the
    controller deletes it and waits until it is gone: a plain delete-then-create, so the old VM
    stops serving before the new one boots (rolling and surge replacement are roadmap 04). It
    then server-side applies, in order: the Secret `<instance>-userdata` holding the user-data
@@ -91,8 +91,8 @@ from roadmap 04 so does the VM reaching its maximum age
 ([ADR-0005](../adr/0005-cattle-vms-rebuilt-at-least-weekly.md)).
 
 banlieue's controller ServiceAccount is a flag: `--banlieue-controller-sa` (environment
-`INGOT_BANLIEUE_CONTROLLER_SA`), `namespace/name`, default
-`banlieue-system/banlieue-controller` (`crates/ingot-controller/src/main.rs`).
+`QUARTIER_BANLIEUE_CONTROLLER_SA`), `namespace/name`, default
+`banlieue-system/banlieue-controller` (`crates/quartier-controller/src/main.rs`).
 
 ## Status and conditions
 
@@ -111,7 +111,7 @@ message names the parameter or the step, never a customer value.
 | `ProbeFailing` | `False` | The VM has an address but the application does not answer its probe yet (first-boot install takes minutes, [ADR-0009](../adr/0009-interim-first-boot-install.md)) |
 | `Serving` | `True` | The application answers; the address and connection Secret are current |
 
-The reasons are constants in `crates/ingot-controller/src/decide.rs`. A replacement under way
+The reasons are constants in `crates/quartier-controller/src/decide.rs`. A replacement under way
 reports `Provisioning` with a message naming the VM being replaced. The controller emits an
 Event on the `AppInstance` each time the `Ready` reason changes (a Warning for a refusal or
 `ProbeFailing`), and writes status only when it differs from what the instance carries, so a
@@ -119,7 +119,7 @@ second pass over the same observations changes nothing. A refusal is looked at a
 instance or its template changes, or every 5 minutes; an instance on its way to `Serving` every
 15 seconds.
 
-The rest of the status (`crates/ingot-api/src/instance.rs`):
+The rest of the status (`crates/quartier-api/src/instance.rs`):
 
 | Field | Meaning |
 | --- | --- |
@@ -133,8 +133,8 @@ The rest of the status (`crates/ingot-api/src/instance.rs`):
 ## Rules every part keeps
 
 - **Fail closed.** A capability that is not built refuses, never passes, and an instance is
-  never `Ready` before its first port answers. `ingot template publish` exits non-zero, and
-  `render` refuses to run without `--dry-run` (`crates/ingot-cli/src/lib.rs`).
+  never `Ready` before its first port answers. `quartier template publish` exits non-zero, and
+  `render` refuses to run without `--dry-run` (`crates/quartier-cli/src/lib.rs`).
 - **The instance is data.** No field of an `AppInstance` reaches the VM except through a typed,
   validated parameter slot ([ADR-0003](../adr/0003-trusted-template-untrusted-instance-closed-vocabulary.md)).
 - **Never echo a refused value.** Errors and conditions name the parameter and the rule.

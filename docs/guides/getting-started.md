@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 Erick Bourgeois, ingot -->
+<!-- Copyright (c) 2026 Erick Bourgeois, quartier -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Getting started
@@ -8,20 +8,21 @@ read what it reports.
 
 !!! warning "Early software"
 
-    The whole path (a VM built, probed and reported `Ready`) is implemented (roadmap 03), and its
-    first end-to-end run on a lab hypervisor is under way. A replacement is still a plain
-    delete-then-create with downtime, the data on the VM's disk does not survive it, and the
-    CEL admission policy is not installed yet: the controller is the only place values are
-    validated today. ingot never reports `Ready` before the application's port answers.
+    The whole path (a VM built, probed and reported `Ready`) is implemented (roadmap 03) and
+    proven on a lab hypervisor. A replacement is still a plain delete-then-create with
+    downtime, and the data on the VM's disk does not survive it. quartier never reports `Ready`
+    before the application's port answers.
 
 ## What you need
 
+- Kubernetes 1.30 or later: each template's values are checked at admission by a
+  `ValidatingAdmissionPolicy` (ADR-0012).
 - A Kubernetes cluster with [banlieue](https://github.com/firestoned/banlieue) installed and at
-  least one hypervisor Provider registered: a lab cluster with banlieue is enough. ingot builds
+  least one hypervisor Provider registered: a lab cluster with banlieue is enough. quartier builds
   against `banlieue-api` v0.6.1 (`Cargo.toml`).
 - The namespace and name of banlieue's controller ServiceAccount, if they are not
   `banlieue-system/banlieue-controller`. banlieue's admission policy refuses a `VirtualMachine`
-  whose user-data Secret its controller cannot read, so ingot grants that ServiceAccount `get`
+  whose user-data Secret its controller cannot read, so quartier grants that ServiceAccount `get`
   on each instance's user-data Secret, and needs to know who it is.
 - A banlieue `VMClass` and a cloud-init capable `VMImage` (Debian 13 for the Ignite example).
   The example template's `machine.className` (`ignite-small`) and `machine.imageName`
@@ -41,35 +42,45 @@ them only if you changed the types:
 make crds
 ```
 
-Apply the base: the `ingot-system` namespace (Pod Security `restricted`), the CRDs, the
+Apply the base: the `quartier-system` namespace (Pod Security `restricted`), the CRDs, the
 ServiceAccount, its RBAC and the controller Deployment. No Helm
 ([ADR-0007](../adr/0007-raw-manifests-kustomize-permissive-licenses.md)).
 
 ```bash
 kubectl apply -k deploy/base
-kubectl wait --for=condition=Established crd/apptemplates.ingot.io crd/appinstances.ingot.io
-kubectl -n ingot-system rollout status deploy/ingot-controller
+kubectl wait --for=condition=Established crd/apptemplates.quartier.io crd/appinstances.quartier.io
+kubectl -n quartier-system rollout status deploy/quartier-controller
 ```
 
-The base references `ghcr.io/firestoned/ingot:dev`. For anything but a test, use a release
+The base references `ghcr.io/firestoned/quartier:dev`. For anything but a test, use a release
 manifest, which pins the image by digest, or an overlay of your own that sets the image.
 
 If banlieue's controller runs under another ServiceAccount, set it on the Deployment in your
-overlay, as `namespace/name`, through the environment variable `INGOT_BANLIEUE_CONTROLLER_SA`
+overlay, as `namespace/name`, through the environment variable `QUARTIER_BANLIEUE_CONTROLLER_SA`
 (or the flag `--banlieue-controller-sa`).
 
-## 2. Install the template
+## 2. Install the template and its admission policy
 
-An `AppTemplate` is cluster-scoped and platform-authored. Applying it is a platform action:
+An `AppTemplate` is cluster-scoped and platform-authored. Applying it is a platform action,
+and so is applying its admission policy beside it (ADR-0012): the
+`ValidatingAdmissionPolicy` and binding `quartier-template-<name>` that refuse values outside the
+template's parameters before they are stored. The controller only reads the policy, and
+reports every instance of the template `AdmissionPolicyMissing` (nothing built) until it is
+installed, or `AdmissionPolicyStale` while it is not the one generated from the template's
+current version.
 
 ```bash
 kubectl apply -f examples/apache-ignite/apptemplate.yaml
 kubectl patch apptemplate apache-ignite --type merge \
   -p '{"spec":{"machine":{"className":"<your VMClass>","imageName":"<your VMImage>"}}}'
+kubectl apply -f examples/apache-ignite/admission-policy.yaml
 kubectl get apptemplates
 ```
 
-A kustomize overlay with the same patch is the reviewable form of this for a real cluster.
+`examples/apache-ignite/admission-policy.yaml` is generated (`make policies`); for any other
+template, generate it with `quartier template policy <apptemplate.yaml>`. The machine names do
+not enter the policy, so patching them leaves it current. A kustomize overlay with the same
+patch is the reviewable form of this for a real cluster.
 
 ## 3. Request an instance
 
@@ -100,7 +111,7 @@ other reason says what stopped it ([the reasons](../design/index.md#status-and-c
 The controller has created, all owned by the instance and all named after it: the Secret
 `orders-cache-userdata` (the rendered cloud-config, key `userdata`), the Role and RoleBinding
 `orders-cache-userdata-reader` that let banlieue's controller read that Secret, and the banlieue
-`VirtualMachine` `orders-cache`, annotated `ingot.io/rendered-digest` with the SHA-256 that
+`VirtualMachine` `orders-cache`, annotated `quartier.io/rendered-digest` with the SHA-256 that
 `status.renderedDigest` also carries. A platform operator can inspect the VM with banlieue's own
 tools. Each change of reason is also an Event on the instance.
 

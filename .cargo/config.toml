@@ -2,4 +2,4 @@
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [alias]
-xdist = "build --release --target x86_64-unknown-linux-musl -p ingot-controller -p ingot-cli"
+xdist = "build --release --target x86_64-unknown-linux-musl -p quartier-controller -p quartier-cli"

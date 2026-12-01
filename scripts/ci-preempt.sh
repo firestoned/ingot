@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 Erick Bourgeois, ingot
+# Copyright (c) 2026 Erick Bourgeois, quartier
 # SPDX-License-Identifier: Apache-2.0
 #
 # Cancel the runs this event supersedes (`make ci-preempt`), so a hot fix is not queued
@@ -16,7 +16,7 @@
 # (owner/name); for push, GITHUB_SHA, the pushed commit (set by Actions). Runs
 # identically from a shell:
 #
-#   GH_REPO=firestoned/ingot GITHUB_SHA=<merge commit> make ci-preempt CI_PREEMPT_EVENT=push
+#   GH_REPO=firestoned/quartier GITHUB_SHA=<merge commit> make ci-preempt CI_PREEMPT_EVENT=push
 set -euo pipefail
 
 event=${1:?usage: ci-preempt.sh push|release}

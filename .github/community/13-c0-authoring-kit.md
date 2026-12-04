@@ -28,6 +28,9 @@ templates published as signed OCI artifacts with semver and a license field.
       from an allow-listed signed registry
 - [ ] A template authored and released end to end with the kit alone
 - [ ] ADR for the template format and distribution; threat-model pass
+- [ ] Post-quantum (`.claude/rules/post-quantum.md`): the registry link offers
+      `X25519MLKEM768` first; the template signature uses ML-DSA or a hybrid if the
+      signing tool offers one, otherwise it is recorded in roadmap 18's inventory
 
 ## Dependencies
 

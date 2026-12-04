@@ -27,6 +27,9 @@ SPIRE identity for each VM from a one-time bootstrap token, mTLS for companions.
 - [ ] Never log the bootstrap token; prove it is single use
 - [ ] kind suite with SPIRE; lab hypervisor run, by hand
 - [ ] ADR; threat-model pass (new identity, new credential)
+- [ ] Post-quantum (`.claude/rules/post-quantum.md`): the companions' mTLS offers
+      `X25519MLKEM768` first, tested; the SVIDs' signature algorithm recorded in roadmap
+      18's inventory
 
 ## Dependencies
 

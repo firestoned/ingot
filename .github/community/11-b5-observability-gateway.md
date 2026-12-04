@@ -27,6 +27,8 @@ credential, rate and cardinality limits, boot status reported as conditions.
 - [ ] A test sending a payload that claims another tenant's attributes, proving it lands
       under its own
 - [ ] ADR; threat-model pass (a new listener, data crossing a boundary)
+- [ ] Post-quantum (`.claude/rules/post-quantum.md`): the gateway's listener and its
+      upstream offer `X25519MLKEM768` first, tested
 
 ## Dependencies
 

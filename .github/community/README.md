@@ -8,7 +8,7 @@ lowercase-hyphen names, renumbered as a whole run when one is inserted or
 retired (fix every `roadmap NN` reference in the same commit). The status
 board is [`ROADMAPS.md`](../../ROADMAPS.md) at the repo root. Each doc also
 carries its milestone ID (A0 to A6 for the core controller, B1 to B6 for
-platform integration, C0 to C4 for the template catalog).
+platform integration, C0 to C4 for the template catalog, D0 for cross-cutting work).
 
 | # | Milestone | Doc | One line |
 | --- | --- | --- | --- |
@@ -30,10 +30,11 @@ platform integration, C0 to C4 for the template catalog).
 | 15 | C2 | [15-c2-apache-ignite-single-node.md](15-c2-apache-ignite-single-node.md) | Ignite single node with its data surviving the weekly rebuild |
 | 16 | C3 | [16-c3-apache-ignite-clustered.md](16-c3-apache-ignite-clustered.md) | A three node Ignite cluster rebuilt one node at a time |
 | 17 | C4 | [17-c4-gridgain.md](17-c4-gridgain.md) | GridGain after a licensing review, mirroring Ignite |
+| 18 | D0 | [18-d0-post-quantum-cryptography.md](18-d0-post-quantum-cryptography.md) | Post-quantum key exchange everywhere quartier configures one, and an inventory of classical signatures |
 
 Dependency shape: 07 (B1), 00 and 01 start together; 02 builds on 01; 03 needs 07, 01
 and 02; 04 builds on 03 and 07; 05 on 02 and 03; 06 hardens 03 to 05; 08 builds on 02
 and 13; 09 needs 03 and 08; 10 needs 03 and 08; 11 needs 09; 12 needs 04, 10 and 11; 13
 builds on 01 and 02; 14 needs 05, 09, 11 and 13; 15 needs 03, 04, 08 and 13 (its
 vertical slice runs ahead on 01 to 03 with an interim install); 16 builds on 15, 04 and
-07; 17 mirrors 15 and 16. Critical path: 07 → 03 → 04 → 16.
+07; 17 mirrors 15 and 16; 18 runs alongside everything and shares work with 08 and 09. Critical path: 07 → 03 → 04 → 16.

@@ -32,6 +32,8 @@ The first companion: it exercises composition (roadmap 05).
 - [ ] Golden snapshots and the injection corpus over every knob
 - [ ] A primary plus the agent in one VM on the lab hypervisor, by hand; a customer
       value that tries to redirect or disable telemetry is rejected
+- [ ] Post-quantum (`.claude/rules/post-quantum.md`): the agent's mTLS exporter offers
+      `X25519MLKEM768` first, tested
 
 ## Dependencies
 

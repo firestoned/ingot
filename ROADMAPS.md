@@ -34,7 +34,7 @@ Raw Kubernetes manifests, no Helm, and permissive or foundation-governed license
 ## Status
 
 Roadmap A is the core controller, B the platform integration (mostly in other
-repositories), C the template catalog. Sizes are rough, for one engineer working
+repositories), C the template catalog, D cross-cutting work. Sizes are rough, for one engineer working
 focused: S is 1 to 2 weeks, M is 3 to 4, L is 6 or more.
 
 | # | Milestone | Roadmap | Size | Status | Detail |
@@ -57,6 +57,7 @@ focused: S is 1 to 2 weeks, M is 3 to 4, L is 6 or more.
 | 15 | C2 | Apache Ignite, single node | M | 🔶 in progress (the template, its render and its VM path built; Java and Ignite installed at first boot until roadmap 08; proven on the lab hypervisor 2026-11-30, data does not yet survive a rebuild) | [15-c2-apache-ignite-single-node.md](.github/community/15-c2-apache-ignite-single-node.md) |
 | 16 | C3 | Apache Ignite, clustered | L | ⛔ not started | [16-c3-apache-ignite-clustered.md](.github/community/16-c3-apache-ignite-clustered.md) |
 | 17 | C4 | GridGain | M | ⛔ not started | [17-c4-gridgain.md](.github/community/17-c4-gridgain.md) |
+| 18 | D0 | Post-quantum cryptography | M | 🔶 in progress (verified 2026-12-03: the controller's Kubernetes API link offers and negotiates X25519MLKEM768; open: Ignite's ports are plaintext, the guest's downloads unverified, every signature classical) | [18-d0-post-quantum-cryptography.md](.github/community/18-d0-post-quantum-cryptography.md) |
 
 Statuses: ✅ done · 🔶 in progress · ⛔ not started · 📄 reference doc.
 
@@ -85,6 +86,7 @@ them delays the first stateful customer.
 | Ignite rebuild causes data loss or rebalance storms | The first stateful template fails its core promise | Stable consistentId per ordinal, one node at a time, disruption budget, snapshot before version upgrades | 04, 15, 16 |
 | Controller compromise | It can create VMs and OpenBao roles | Least-privilege tokens limited by policy, RBAC split, templates only from an allow-listed signed registry | 06, 10, 13 |
 | GridGain edition and license unclear | Rework or a license problem after images exist | Licensing review before C4 | 17 |
+| Traffic recorded today is decrypted later ("harvest now, decrypt later") | Customer data and credentials exposed years after the fact | Hybrid post-quantum key exchange first on every link quartier configures; classical signatures inventoried | 18, 09, 10 |
 
 ## Open questions
 

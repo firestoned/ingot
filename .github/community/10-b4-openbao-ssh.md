@@ -37,6 +37,9 @@ break-glass. Recovery is a rebuild.
 - [ ] Never log OpenBao tokens; the controller's token is read from a Secret at runtime
 - [ ] Lab hypervisor run proving the exit criteria, by hand
 - [ ] ADR; threat-model pass
+- [ ] Post-quantum (`.claude/rules/post-quantum.md`): sshd keeps the hybrid KEX
+      `mlkem768x25519-sha256` (no classical-only `KexAlgorithms`), tested in the image;
+      the SSH CA's and certificates' signature algorithm recorded in roadmap 18's inventory
 
 ## Dependencies
 

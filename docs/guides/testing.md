@@ -25,6 +25,9 @@ cluster address, hostname or credential in a tracked file.
   replaced, what to do with the state banlieue reports, the status that follows) and the
   objects it writes are built in `objects.rs`, all tested without a cluster; the TCP probe is
   tested against a local listener.
+- **Post-quantum TLS.** `crates/quartier-controller/tests/post_quantum.rs` pins the rustls
+  provider the controller installs: `X25519MLKEM768` is the first key-exchange group it
+  offers (`.claude/rules/post-quantum.md`, roadmap 18).
 - **CRD freshness.** `quartier-api` fails a test when `deploy/base/crds/` differs from what the types
   generate; run `make crds` and commit the result.
 - **Property tests** (proptest). On `quartier-schema` (`crates/quartier-schema/src/values.rs`):

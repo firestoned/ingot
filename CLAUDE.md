@@ -21,6 +21,9 @@
 - Fail closed: an unimplemented path returns an error, never a permissive default. An
   instance never reports `Ready` before its VM serves.
 - Licenses: permissive or foundation-governed only; `cargo deny` enforces the allowlist.
+- Post-quantum: every key exchange quartier configures offers `X25519MLKEM768` first
+  (rustls on aws-lc-rs only; `ring` and `openssl-sys` banned), and every classical
+  signature is in roadmap 18's inventory.
 
 Full rules, adapted from banlieue and mediatore, live in `.claude/rules/`:
 
@@ -29,6 +32,7 @@ Full rules, adapted from banlieue and mediatore, live in `.claude/rules/`:
 - `rules/threat-modeling.md`: full pass over `docs/security/threat-model.md` after every implemented ADR; the header stamp is the deliverable.
 - `rules/github-workflows.md`: Makefile-driven workflows, firestoned/github-actions composites, SHA pinning, `workflow_call`.
 - `rules/no-real-infrastructure.md`: public repo; placeholders only, sweep the diff before finishing.
+- `rules/post-quantum.md`: post-quantum key exchange now, post-quantum signatures as tools allow, the roadmap 18 inventory for every gap.
 - Roadmaps: status board in `ROADMAPS.md`, detail docs in `.github/community/NN-name.md`
   (lowercase-hyphen, contiguous from 00; renumbering fixes every `roadmap NN` reference in
   the same commit). Update the board row in the same commit that changes an item's state.

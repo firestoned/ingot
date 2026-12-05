@@ -24,7 +24,9 @@ use std::fmt;
 use quartier_api::ParameterSpec;
 
 pub use admission::{
-    AdmissionPolicy, POLICY_DIGEST_ANNOTATION, admission_policy, policy_name, template_name_ok,
+    AdmissionPolicy, MAX_EXPRESSION_COST, MAX_POLICY_COST, MAX_POLICY_TEXT,
+    POLICY_DIGEST_ANNOTATION, PolicyCost, admission_policy, policy_cost, policy_name,
+    template_name_ok,
 };
 pub use rules::{Rule, Violation};
 
@@ -184,7 +186,9 @@ impl Schema {
 }
 
 /// Checks a template's parameter list is self-consistent (names, types and their
-/// fields, defaults that pass their own rules, locked parameters with a default).
+/// fields, defaults that pass their own rules, locked parameters with a default), and
+/// that its admission policy fits the API server's CEL cost limits and `kubectl apply`
+/// with room to spare (ADR-0013).
 pub fn check_template(parameters: &[ParameterSpec]) -> Result<(), Error> {
     check::compile(parameters).map(|_| ())
 }

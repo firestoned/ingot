@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Erick Bourgeois, quartier
+# SPDX-License-Identifier: Apache-2.0
+#
+# A synthetic template at quartier's CEL cost bound (ADR-0013), never deployed. Its
+# costliest expression is just under MAX_EXPRESSION_COST and its policy just under
+# MAX_POLICY_COST, both with the longest pattern the check accepts (1024 bytes); a unit
+# test in quartier-cli holds it there. The kind tier installs its policy and proves the API
+# server admits its largest valid instance: the bound fits a real API server, with the
+# margin the ADR claims.
+apiVersion: quartier.io/v1alpha1
+kind: AppTemplate
+metadata:
+  name: cel-cost-bound
+spec:
+  version: 1.0.0
+  description: Synthetic, at the admission policy's cost bound (ADR-0013)
+  license: Apache-2.0
+  stateClass: Stateless
+  parameters:
+    - name: text0
+      type: String
+      maxLength: 19359
+      pattern: &long "[a-z]*|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      required: true
+    - name: text1
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text2
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text3
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text4
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text5
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text6
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text7
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: text8
+      type: String
+      maxLength: 19359
+      pattern: *long
+      required: true
+    - name: list
+      type: List
+      items: String
+      maxItems: 4
+      maxLength: 1000
+      pattern: *long
+      required: true
+  workload:
+    kind: Ignite
+  machine:
+    className: unused
+    imageName: unused

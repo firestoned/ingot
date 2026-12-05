@@ -3,14 +3,17 @@
 
 # 01: Schema and validation (A1)
 
-**Status: in progress; exit criterion met 2026-11-30.** The parameter types, the validator
+**Status: done 2026-12-05** (exit criterion met 2026-11-30). The parameter types, the validator
 (`check_template`, `validate`, `Schema`), its property tests, the injection corpus and a
 cargo-fuzz target are done (`crates/quartier-schema`, `fuzz/`, `make fuzz`). The admission
 policy is installed with its template (ADR-0012): `quartier template policy` prints it, the
 controller refuses to build until it is installed and current, and the kind tier proves
 every shared invalid case refused by both (`make kind-e2e-admission`). Pattern syntax that
 differs between Rust's `regex` and RE2 (`\d`, `\w`, `\s`, `\b`, the `x` flag) is refused,
-and so is a `List` of `Bool`. Open: an ADR for the parameter vocabulary, and fuzzing in CI.
+and so is a `List` of `Bool`. ADR-0013 records the vocabulary and bounds the admission
+policy's CEL cost: a template whose policy could exceed half the API server's limits is
+refused by the template check, and the kind tier proves a template at that bound is
+admitted. The fuzz target runs in CI (the build workflow's `fuzz` job).
 
 ## Scope
 
@@ -50,9 +53,12 @@ the injection corpus exists, because it is the regression suite for every later 
       every bound; locked values can never be overridden
 - [x] Fuzzing (cargo-fuzz) on the validator (`make fuzz`): one target, `validate`, with a
       parameter of every type in one set rather than a target per type; it ran 156k inputs
-      in 60 seconds clean. Not in CI yet
+      in 60 seconds clean. In CI on every change since 2026-12-05 (`build.yaml`, job `fuzz`)
 - [x] The first injection corpus entries in `quartier-testkit` run against the validator
-- [ ] ADR for the parameter vocabulary; threat-model pass
+- [x] ADR for the parameter vocabulary (ADR-0013), with the CEL cost bound: the template
+      check refuses a policy that could cost more than half the API server's per-expression
+      limit or per-policy budget, or that `kubectl apply` cannot carry; the kind tier admits
+      the largest instance of `dev/examples/cel-cost-bound.yaml`; threat-model pass
 
 ## Dependencies
 
@@ -65,7 +71,9 @@ roadmap 07 (B1): the validator is one of the two longest-lead items.
   on first boot. Mitigation: closed vocabulary, injection corpus, fuzzing, validation in
   admission and in the controller.
 - CEL cost limits: a long bounded list or a complex pattern can exceed the API server's
-  CEL cost budget; the generator must refuse a schema whose policy would not fit, rather
-  than emit a weaker one.
+  CEL cost budget. Resolved by ADR-0013: the template check refuses a schema whose policy
+  could exceed half of either limit, and the kind tier proves the bound on a real API
+  server. Revisit when the pinned Kubernetes version changes the cost model (the kind
+  suite fails first).
 - Pattern semantics differ between CEL's RE2 and the Rust `regex` crate at the edges;
   restrict patterns to the common subset and test both.

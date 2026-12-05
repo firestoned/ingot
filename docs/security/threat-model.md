@@ -5,7 +5,7 @@
 
 **Status:** living document, never finished: it is walked in full after every implemented decision.  
 **Created:** 2026-11-30  
-**Last full pass:** 2026-11-30, against [ADR-0001](../adr/0001-record-architecture-decisions.md) to [ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)  
+**Last full pass:** 2026-12-05, against [ADR-0001](../adr/0001-record-architecture-decisions.md) to [ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)  
 **Scope:** what is built, and the planned controls the ADRs commit to, each marked *planned* with its roadmap. A control is cited by file only when that file implements it today.  
 **History:** the record of each pass (what changed, what was proven) is in this file's git history.
 
@@ -29,18 +29,21 @@ As of this pass the whole path to a VM is built: the validator (roadmap 01) and 
 (roadmap 02) are implemented for the first template, Apache Ignite on one node (roadmap 15), and
 the controller (roadmap 03) validates, renders, writes the user-data Secret and creates a
 banlieue `VirtualMachine`, then probes it and reports `Ready`. kind proves the path up to the
-`VirtualMachine` object; the first end-to-end run on a lab hypervisor is under way. Three
-controls the ADRs commit to are not in place yet and are the largest gaps: the CEL admission
-policy is generated but not installed (TB-1), the controller's RBAC is cluster-wide on Secrets,
-Roles and RoleBindings until the roadmap 06 split (TB-2, R-6), and the user-data Secret lives in
-the customer's namespace (TB-2, R-9).
+`VirtualMachine` object, and the whole path has run end to end on a lab hypervisor. Every
+value is checked twice: by the template's CEL admission policy, installed with it
+([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)) and bounded so it
+never runs out of the API server's CEL budget on a valid instance
+([ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)), and by the validator in
+the controller. Two controls the ADRs commit to are not in place yet and are the largest gaps:
+the controller's RBAC is cluster-wide on Secrets, Roles and RoleBindings until the roadmap 06
+split (TB-2, R-6), and the user-data Secret lives in the customer's namespace (TB-2, R-9).
 
 ## 2. Components
 
 | Component | Code / manifest | Runs where | Privilege |
 | --- | --- | --- | --- |
 | Controller | `crates/quartier-controller`, `deploy/base/deployment.yaml` | a pod in `quartier-system` (Pod Security `restricted`, `deploy/base/namespace.yaml`) | A ClusterRole (`deploy/base/rbac.yaml`): read `apptemplates` and `appinstances`, write `appinstances/status` and `appinstances/finalizers` (for `blockOwnerDeletion` only); get, list, watch, create, patch and delete on banlieue `virtualmachines`, on Secrets and on Roles and RoleBindings in every namespace; get, list and watch (never write) on `validatingadmissionpolicies` and their bindings ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)); create Events. Opens TCP connections to VM addresses for the readiness probe |
-| Validator | `crates/quartier-schema` | inside the controller and the CLI | None: pure, no I/O. Also generates each template's admission policy and its digest (`admission.rs`) |
+| Validator | `crates/quartier-schema` | inside the controller and the CLI | None: pure, no I/O. Also generates each template's admission policy, its digest and its worst-case CEL cost (`admission.rs`) |
 | Renderer | `crates/quartier-render` | inside the controller and the CLI | None: pure, no I/O |
 | banlieue client | `crates/quartier-banlieue` | inside the controller | The controller's ServiceAccount |
 | CLI | `crates/quartier-cli` | a template author's machine, CI | None beyond reading local files; never contacts a cluster. `quartier template policy` prints a template's admission policy |
@@ -118,11 +121,13 @@ not built; the residue is in section 8 or with the roadmap named.
 | Threat | S/T/R/I/D/E | Control |
 | --- | --- | --- |
 | A customer supplies cloud-config, a script, a file or a package directly | E | The `AppInstance` spec has two fields, `templateRef` and `values`; there is nowhere to put them (`crates/quartier-api/src/instance.rs`) |
-| A value carries shell, YAML or XML structure meant to become code | E/T | Typed, bounded validation against the template, with control characters, line separators and bidirectional overrides refused in every string (`crates/quartier-schema/src/values.rs`, `rules.rs`); output built from typed data and serialized (TB-3); the injection corpus (`crates/quartier-testkit/src/injection.rs`, 47 entries) run through the validator and every string slot of the renderer by `make check` |
+| A value carries shell, YAML or XML structure meant to become code | E/T | Typed, bounded validation against the template, with control characters, line separators and bidirectional overrides refused in every string (`crates/quartier-schema/src/values.rs`, `rules.rs`); output built from typed data and serialized (TB-3); the injection corpus (`crates/quartier-testkit/src/injection.rs`, 47 entries) run through the validator and every string slot of the renderer by `make check`; the validator fuzzed on every change (`fuzz/fuzz_targets/validate.rs`, the `fuzz` job in `.github/workflows/build.yaml`) |
 | A value for a parameter the template does not declare, a locked parameter set to something else, or any value outside a parameter's rules | E | Refused twice. At admission, by the template's `ValidatingAdmissionPolicy` (`crates/quartier-schema/src/admission.rs`, `failurePolicy: Fail`, binding `Deny`), installed with the template ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)); and by the validator in the controller on every reconcile, `ValuesInvalid` (`crates/quartier-schema/src/values.rs`, `crates/quartier-controller/src/decide.rs`). One set of invalid values (`dev/examples/apache-ignite-invalid-values.json`) is refused by the validator in a unit test (`crates/quartier-cli/src/lib.rs`) and by the installed policy on a real API server (`make kind-e2e-admission`) |
 | An instance stored while the template's policy is absent or stale (created first, or across a template upgrade), so admission never saw it | E | The controller generates the policy itself and builds nothing until the installed policy and binding carry the same `quartier.io/policy-digest` (`AdmissionPolicyMissing`, `AdmissionPolicyStale`, `prepare` in `crates/quartier-controller/src/decide.rs`); it then validates the stored values anyway. Proven by `make kind-e2e-reconcile` (an invalid instance stored before the policy is `ValuesInvalid` once it lands) |
 | `spec.templateRef.name` shaped to steer the controller's requests (a path such as `../`) or the policy name it derives | T/I | A DNS subdomain in the CRD schema (`crates/quartier-api/src/instance.rs`, refused by `make kind-e2e-admission`) and checked again before any request is built from it (`template_name_ok` in `crates/quartier-schema/src/admission.rs`, used in `crates/quartier-controller/src/lib.rs` and `decide.rs`) |
 | A pattern crafted to make validation slow (ReDoS) | D | Patterns are written by trusted template authors and run on the `regex` crate in linear time, at most 1024 bytes and 1 MiB compiled (`crates/quartier-schema/src/check.rs`); syntax whose meaning differs between Rust and RE2/CEL is refused so the admission policy cannot drift from the controller |
+| A valid instance denied at admission because the template's policy runs out of the API server's CEL budget, so admission and the controller disagree and the template is unusable | D | The template check bounds the policy's worst-case cost for valid values at half the API server's per-expression limit and per-policy budget (`bound_violations` in `crates/quartier-schema/src/admission.rs`, called from `compile` in `check.rs`), so `quartier template lint`, `quartier template policy` and the controller refuse such a template ([ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)). Each denial measured on a real API server is a unit test, and `make kind-e2e-admission` admits the largest instance of a template at the bound (`dev/examples/cel-cost-bound.yaml`) |
+| An instance sized to exhaust the API server's CEL budget (a huge string for an `Enum`, thousands of unknown keys) | D | Only an invalid instance can exceed the bound, and exhausting the budget is a denial: the policy fails closed (`failurePolicy: Fail`, `crates/quartier-schema/src/admission.rs`). The API server's own request-size and per-expression limits cap the work one request costs it |
 | An instance pins a template version that does not exist, hoping to float to another | T | Exact version match or `TemplateVersionMismatch`, nothing built (`prepare` in `crates/quartier-controller/src/decide.rs`) |
 | A refused value echoed into a condition, an event or a log, carrying hostile text to whoever reads it | I/T | No `Rule` variant carries a value (`crates/quartier-schema/src/rules.rs`); unknown keys that are not valid names print as a placeholder; tests assert no refusal echoes a corpus value (`crates/quartier-schema/src/values.rs`, `crates/quartier-render/src/lib.rs`); conditions and Events carry those messages only (`crates/quartier-controller/src/decide.rs`); `make kind-e2e-reconcile` checks the refused value is absent from status. The admission policy's messages are fixed strings naming the parameter and rule, never a `messageExpression` (`crates/quartier-schema/src/admission.rs`); `make kind-e2e-admission` checks no denial echoes the refused value. Values and user-data are never logged (`crates/quartier-controller/src/lib.rs`) |
 | A customer reads or edits another tenant's instance | I/T | Kubernetes RBAC on the namespace; `AppInstance` is namespaced, and everything the controller builds for it sits in the same namespace |
@@ -193,6 +198,7 @@ interactive access through quartier at all.
 | --- | --- | --- |
 | A customer writes a template | E | `AppTemplate` is cluster-scoped (`crates/quartier-api/src/template.rs`); only cluster-level RBAC grants write |
 | A template that is not self-consistent (a parameter without bounds, a lock without a default, a non-portable pattern, a `List` of `Bool`) | T | `check_template` (`crates/quartier-schema/src/check.rs`), run by `quartier template lint` (`crates/quartier-cli/src/lib.rs`) and by the controller on every reconcile (`TemplateInvalid`, `crates/quartier-controller/src/decide.rs`) |
+| A template whose admission policy would exceed the API server's CEL limits, or be too long for `kubectl apply` | D | `check_template` refuses it, naming the parameter (`ExpressionTooCostly`) or the template (`PolicyTooCostly`, `PolicyTooLarge`) (`crates/quartier-schema/src/admission.rs`, [ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)) |
 | A template that does not fit its workload kind (a missing artifact, a parameter of the wrong type) | T | The workload builder refuses it, `RenderFailed` (`crates/quartier-render/src/ignite.rs`) |
 | A template installed without its admission policy, or upgraded without regenerating it | T | The controller refuses its instances, `AdmissionPolicyMissing` or `AdmissionPolicyStale`, and builds nothing (`crates/quartier-controller/src/decide.rs`); the committed example policy is checked fresh by a unit test (`crates/quartier-cli/src/lib.rs`, `make policies`) |
 | An installed admission policy edited by hand while keeping its `quartier.io/policy-digest` | T | Only whoever may write admission policies can, a cluster administrator (a trusted actor, section 4); the controller still validates every value ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)) |
@@ -219,7 +225,11 @@ interactive access through quartier at all.
 - Values refused at admission too, by each template's generated `ValidatingAdmissionPolicy`
   (fails closed, denies); the controller builds nothing for a template whose installed policy
   is missing or not the one it generates, and never writes admission objects
-  ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)).
+  ([ADR-0012](../adr/0012-admission-policy-installed-with-its-template.md)). A template whose
+  policy could cost a valid instance more than half the API server's CEL limits is refused, so
+  admission never denies what the controller accepts
+  ([ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)).
+- The validator is fuzzed in CI on every change (`fuzz/`, `.github/workflows/build.yaml`).
 - User-data built from closed primitives and serialized, file contents base64, `runcmd` fixed
   and `set -e`, units never root and always hardened, Spring openers refused, artifacts checked
   by SHA-512 before use (`crates/quartier-render`), with golden snapshots, the injection corpus,
@@ -247,7 +257,7 @@ interactive access through quartier at all.
 | R-8 | One controller replica, no leader election | Availability only: running VMs are unaffected | Roadmap 06 |
 | R-9 | The user-data Secret sits in the customer's namespace: a customer able to write Secrets there could alter it between the controller's apply and banlieue's read, and it would run as root on first boot. The controller re-applies it each reconcile and the VM carries the digest annotation, but banlieue does not verify it | The VM is the customer's own, in their own namespace; the window is short; no other tenant is reachable through it | Roadmap 07 (B1: banlieue verifying the digest, or reading user-data on its own authority) or a controller-owned namespace for user-data, whichever lands first |
 | R-10 | Ignite's thin client, discovery and communication ports listen unauthenticated and unencrypted on the VM's address; anything that can reach it, any pod on the cluster network included, can read and write the node's data | The first slice proves the path; the network the machine class attaches bounds who can reach it | Roadmaps 09 and 10 (workload identity, mTLS and access) |
-| R-11 | A template whose generated admission policy exceeds the API server's CEL cost budget cannot be installed, and its instances stay `AdmissionPolicyMissing`; the generator does not yet estimate cost and refuse such a template up front | Closed, not open: availability of that template only. The policy is type-checked by a real API server for the example (`make kind-e2e-admission`), and parameters are bounded | When a template's policy is refused for cost, or roadmap 13 (the authoring kit estimates cost before publishing) |
+| R-11 | Closed 2026-12-05 by [ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md). It read: a template whose policy exceeds the API server's CEL budget, with no estimate up front. Measured, such a policy installs and then denies valid instances at runtime; the template check now bounds the cost and refuses it (TB-1, TB-8) | n/a | n/a |
 
 ## 9. Assumptions and out of scope
 

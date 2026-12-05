@@ -59,6 +59,16 @@ pub enum Rule {
     NoDefaultOrRequired,
     /// The default breaks the parameter's own rules.
     InvalidDefault(Box<Rule>),
+    /// One of the admission policy's expressions for this parameter could cost the API
+    /// server more than [`MAX_EXPRESSION_COST`](crate::MAX_EXPRESSION_COST) for a valid
+    /// value (ADR-0013).
+    ExpressionTooCostly,
+    /// The whole admission policy could cost more than
+    /// [`MAX_POLICY_COST`](crate::MAX_POLICY_COST) for a valid instance (ADR-0013).
+    PolicyTooCostly,
+    /// The admission policy's expressions and messages exceed
+    /// [`MAX_POLICY_TEXT`](crate::MAX_POLICY_TEXT) bytes (ADR-0013).
+    PolicyTooLarge,
 
     // ----- value rules -----
     /// The template declares no parameter with this name.
@@ -114,6 +124,15 @@ impl fmt::Display for Rule {
             Self::RequiredWithDefault => f.write_str("required and has a default"),
             Self::NoDefaultOrRequired => f.write_str("neither required nor has a default"),
             Self::InvalidDefault(rule) => write!(f, "default is invalid: {rule}"),
+            Self::ExpressionTooCostly => f.write_str(
+                "its admission check could exceed the API server's CEL cost limit; lower maxLength, maxItems or the pattern's length",
+            ),
+            Self::PolicyTooCostly => f.write_str(
+                "the admission policy could exceed the API server's CEL cost budget; fewer or smaller parameters",
+            ),
+            Self::PolicyTooLarge => {
+                f.write_str("the admission policy is too long to apply; fewer or shorter rules")
+            }
             Self::UnknownParameter => f.write_str("not declared by the template"),
             Self::Missing => f.write_str("required and not set"),
             Self::Locked => f.write_str("locked; only the default is accepted"),

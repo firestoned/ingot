@@ -40,6 +40,14 @@ and render it with the `appinstance.yaml` beside it, so keep both names.
 - **Lock** what a customer should see and not set (persistence on for a stateful template, an
   exporter endpoint). A locked parameter needs a default.
 - **Every parameter has a default or is required.** The template is refused otherwise.
+- **Keep the admission policy affordable.** The API server limits what the policy's CEL may
+  cost, and the cost of a string check grows with `maxLength` times the pattern's length (times
+  `maxItems` in a list). The template check refuses a parameter whose check could cost more than
+  half the API server's per-expression limit (`ExpressionTooCostly`), a template whose whole
+  policy could cost more than half its budget (`PolicyTooCostly`), and a policy too long for
+  `kubectl apply` (`PolicyTooLarge`), so `lint` tells you before anything is installed
+  ([ADR-0013](../adr/0013-the-parameter-vocabulary-and-its-cost-bound.md)). As a guide, a
+  1 KiB pattern allows a `String` of about 19 KiB, a 64-byte one about 270 KiB.
 
 What a parameter becomes on the VM is decided by the workload builder in `quartier-render`, not by
 the template: there is no string template to write

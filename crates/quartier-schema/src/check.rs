@@ -98,6 +98,10 @@ pub(crate) fn compile(parameters: &[ParameterSpec]) -> Result<Compiled, Error> {
     }
 
     if violations.is_empty() {
+        // Only a template whose every parameter is sound has a policy to cost.
+        violations = crate::admission::bound_violations(&params);
+    }
+    if violations.is_empty() {
         Ok(Compiled { params })
     } else {
         Err(Error::Template(Violations(violations)))

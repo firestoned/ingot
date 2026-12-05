@@ -43,6 +43,7 @@ BUILD_HOST_PATH    ?= $$HOME/.cargo/bin
 
 # cargo-cyclonedx, what `make sbom` installs when the host has none.
 CARGO_CYCLONEDX_VERSION ?= 0.5.9
+CARGO_FUZZ_VERSION ?= 0.13.2
 
 # Release assets.
 RELEASE_DIR           ?= release
@@ -128,8 +129,8 @@ comma := ,
 FUZZ_SECONDS ?= 60
 FUZZ_TARGETS ?= validate
 
-fuzz: ## Run each cargo-fuzz target for FUZZ_SECONDS (needs a nightly toolchain and cargo-fuzz)
-	@command -v cargo-fuzz >/dev/null 2>&1 || { echo "Error: cargo-fuzz not found: cargo install cargo-fuzz --locked"; exit 1; }
+fuzz: ## Run each cargo-fuzz target for FUZZ_SECONDS (needs a nightly toolchain; installs cargo-fuzz if missing). CI runs it on every change
+	@command -v cargo-fuzz >/dev/null 2>&1 || cargo install cargo-fuzz --locked --version $(CARGO_FUZZ_VERSION)
 	@for t in $(FUZZ_TARGETS); do \
 	  (cd fuzz && cargo +nightly fuzz run $$t -- -max_total_time=$(FUZZ_SECONDS)) || exit 1; \
 	done

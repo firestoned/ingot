@@ -80,7 +80,7 @@
       "unique-id": "data-asset-admission-policy",
       "node-type": "data-asset",
       "name": "Admission policy",
-      "description": "The ValidatingAdmissionPolicy and binding quartier-template-<template> (admissionregistration.k8s.io/v1), generated from a template's parameters by quartier template policy (crates/quartier-schema/src/admission.rs) and applied with the template by its author or admin (ADR-0012). Fails closed and denies; messages name the parameter and rule, never the value. Both objects carry quartier.io/policy-digest, which the controller compares with its own generation.",
+      "description": "The ValidatingAdmissionPolicy and binding quartier-template-<template> (admissionregistration.k8s.io/v1), generated from a template's parameters by quartier template policy (crates/quartier-schema/src/admission.rs) and applied with the template by its author or admin (ADR-0012). Fails closed and denies; messages name the parameter and rule, never the value. Both objects carry quartier.io/policy-digest, which the controller compares with its own generation. Its worst-case CEL cost is bounded by the template check at half the API server's per-expression limit and per-policy budget, and its text so kubectl apply fits it (ADR-0013).",
       "metadata": {
         "status": "implemented"
       }
@@ -612,6 +612,7 @@
     "docs/adr/0009-interim-first-boot-install.md",
     "docs/adr/0010-closed-primitives-and-settings-file-refusals.md",
     "docs/adr/0011-the-controllers-vm-path-and-its-rbac.md",
-    "docs/adr/0012-admission-policy-installed-with-its-template.md"
+    "docs/adr/0012-admission-policy-installed-with-its-template.md",
+    "docs/adr/0013-the-parameter-vocabulary-and-its-cost-bound.md"
   ]
 }

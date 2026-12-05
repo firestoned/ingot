@@ -85,8 +85,8 @@ cluster writes and reads, and a changed value replaces the VM and serves again.
 | Piece | State |
 | --- | --- |
 | Workspace, CRD types, generated CRDs (`make crds`, a unit test fails on a stale file), raw manifests, the kind tier, CI | done (roadmap 00) |
-| The validator: parameter types, bounds, patterns, locked values; property tests, the injection corpus, a cargo-fuzz target (`quartier-schema`) | implemented (roadmap 01) |
-| The CEL admission policy generated from a template (`quartier template policy`, `make policies`), installed with the template; the controller refuses to build until it is installed and current | implemented (roadmap 01, ADR-0012); kind proves it against a real API server (`make kind-e2e-admission`) |
+| The validator: the closed parameter vocabulary (bounds, patterns, locked values), a cost bound that keeps every template's admission policy within the API server's CEL limits; property tests, the injection corpus, a cargo-fuzz target run in CI (`quartier-schema`) | done (roadmap 01, ADR-0013) |
+| The CEL admission policy generated from a template (`quartier template policy`, `make policies`), installed with the template; the controller refuses to build until it is installed and current | done (roadmap 01, ADR-0012, ADR-0013); kind proves it against a real API server, a template at the cost bound included (`make kind-e2e-admission`) |
 | The renderer: closed primitives, cloud-config and Ignite's Spring XML from typed data, claims, golden snapshots, the injection corpus through every string slot, `cloud-init schema` in CI (`quartier-render`) | implemented for the Ignite template (roadmap 02); settings-file ingest not started |
 | The controller: template lookup, validation, render, user-data Secret, banlieue `VirtualMachine`, TCP probe, connection Secret, `Ready=True` with `Serving` | implemented (roadmap 03); kind proves it up to the `VirtualMachine` object (`make kind-e2e`); proven end to end on the lab hypervisor (ADR-0011) |
 | Lifecycle (replicas, rolling replacement, weekly rebuild, retained disks), composition, hardening and the RBAC split | planned (roadmaps 04 to 06) |

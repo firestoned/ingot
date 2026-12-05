@@ -12,7 +12,7 @@ cluster address, hostname or credential in a tracked file.
 | Unit, property, golden | `make check` | Each crate's contract; the validator and renderer over generated inputs; the rendered output of the template, byte for byte; the controller's decisions; the CRDs are fresh | everywhere, every commit |
 | Injection corpus | `make check` | No hostile value reaches rendered output as anything but inert data | everywhere, every commit |
 | cloud-init schema | `make cloud-init-schema` | cloud-init itself accepts the rendered example | CI (`e2e.yaml`, `generated` job), any machine with a container runtime |
-| Fuzzing | `make fuzz` | The validator never panics and never accepts what its rules refuse, over inputs nobody wrote | on demand (not in CI yet) |
+| Fuzzing | `make fuzz` | The validator never panics and never accepts what its rules refuse, over inputs nobody wrote | every change (the build workflow's `fuzz` job), and on demand |
 | kind | `make kind-e2e` | The CRDs, the controller image, its RBAC and the manifests behave as designed on a real API server, up to the banlieue `VirtualMachine` object | CI on every PR, any laptop with a container runtime |
 | Lab hypervisor | by hand | One `AppInstance` becomes a working VM through banlieue, reports `Ready`, and serves a client | before a change to the VM path merges, on a lab cluster with banlieue |
 
@@ -68,15 +68,17 @@ It is the regression suite for every later template
 One cargo-fuzz target lives in `fuzz/`: `validate` (`fuzz/fuzz_targets/validate.rs`) feeds
 arbitrary bytes, as JSON values, through `quartier_schema::validate` against a fixed parameter set,
 and checks that it never panics and that anything accepted keeps every string rule. It needs a
-nightly toolchain and `cargo-fuzz`:
+nightly toolchain; `make fuzz` installs the pinned `cargo-fuzz` if it is missing:
 
 ```bash
 make fuzz                      # each target for FUZZ_SECONDS (60 by default)
 make fuzz FUZZ_SECONDS=600
 ```
 
-A renderer target is roadmap 02 work, and fuzzing does not run in CI yet. A crash is minimised,
-added as a regression test (and to the injection corpus if it is a new class), then fixed.
+CI runs every target for 60 seconds on every change (the `fuzz` job in
+`.github/workflows/build.yaml`) and keeps a crashing input as the `fuzz-artifacts` artifact. A
+renderer target is roadmap 02 work. A crash is minimised, added as a regression test (and to the
+injection corpus if it is a new class), then fixed.
 
 ## Rendered cloud-config against cloud-init's schema: `make cloud-init-schema`
 
@@ -98,7 +100,7 @@ failure, the cluster deleted after).
 | Target | Suite |
 | --- | --- |
 | `make kind-e2e-reconcile` | `dev/kind/e2e-reconcile.sh`: `dev/examples/empty-appinstance.yaml` (a template that does not exist) reports `TemplateNotFound`; before the template's admission policy is installed, the example and `dev/examples/appinstance-invalid-values.yaml` (`heapMiB` above its maximum) report `AdmissionPolicyMissing` with nothing built; once it is, the invalid instance, stored before the policy existed, reports `ValuesInvalid` (the controller validates again whatever admission did), with no VM or user-data Secret and the refused value absent from status; the Ignite example reports `Provisioning` with the user-data Secret, the reader Role and RoleBinding for banlieue's controller and the `VirtualMachine`, all owned by the instance, the VM referencing the Secret and carrying the status's digest; deleting the instance garbage-collects all four. Each at the instance's generation, never `Ready` |
-| `make kind-e2e-admission` | `dev/kind/e2e-admission.sh` (ADR-0012): with `examples/apache-ignite/admission-policy.yaml` installed, the policy type-checks against the `AppInstance` schema without a warning; every case in `dev/examples/apache-ignite-invalid-values.json` is refused on create with the denial the case names and without its value echoed (the same cases the validator refuses in `crates/quartier-cli`'s unit tests); an update to an invalid value is refused; the example is admitted; a `templateRef.name` that is no object name is refused by the CRD schema |
+| `make kind-e2e-admission` | `dev/kind/e2e-admission.sh` (ADR-0012): with `examples/apache-ignite/admission-policy.yaml` installed, the policy type-checks against the `AppInstance` schema without a warning; every case in `dev/examples/apache-ignite-invalid-values.json` is refused on create with the denial the case names and without its value echoed (the same cases the validator refuses in `crates/quartier-cli`'s unit tests); an update to an invalid value is refused; the example is admitted; a `templateRef.name` that is no object name is refused by the CRD schema; and the largest valid instance of `dev/examples/cel-cost-bound.yaml`, a template at the CEL cost bound, is admitted (ADR-0013) |
 
 kind runs no banlieue controller and no hypervisor, so no VM boots here: this tier proves
 everything up to the `VirtualMachine` object and nothing past it, and the admission policy on a

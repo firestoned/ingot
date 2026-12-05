@@ -249,6 +249,31 @@ mod tests {
         );
     }
 
+    /// `dev/examples/cel-cost-bound.yaml`, whose largest instance the kind tier sends to a
+    /// real API server, stays at the cost bound: a template the check accepts can cost no
+    /// more than it, so the kind run proves the bound fits (ADR-0013).
+    #[test]
+    fn the_cost_bound_example_sits_at_the_bound() {
+        let template = read_template(&root().join("dev/examples/cel-cost-bound.yaml"))
+            .expect("the cost-bound example reads");
+        let cost = quartier_schema::policy_cost(&template.spec.parameters)
+            .expect("the cost-bound example is accepted");
+        let near = |v: u64, max: u64| v <= max && v > max / 100 * 95;
+        assert!(
+            near(cost.max_expression, quartier_schema::MAX_EXPRESSION_COST),
+            "{cost:?}"
+        );
+        assert!(near(cost.total, quartier_schema::MAX_POLICY_COST), "{cost:?}");
+        assert!(
+            template
+                .spec
+                .parameters
+                .iter()
+                .all(|p| p.pattern.as_ref().is_some_and(|p| p.len() == 1024)),
+            "every parameter carries the longest pattern"
+        );
+    }
+
     #[test]
     fn the_policy_parses_back_as_generated() {
         let (result, out) = run_args(&["quartier", "template", "policy", path_str(&example())]);
